@@ -1,0 +1,2252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Game-Feel Explainer Studio — Coyote Time, Input Buffering &amp; Hitboxes</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #0B0F19;
+      color: #E2E8F0;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Main broadcast stage frame */
+    #stage-container {
+      position: relative;
+      background: #0B0F19;
+      border-radius: 14px;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow:
+        0 0 0 1px rgba(15, 23, 42, 0.9),
+        0 24px 60px -12px rgba(0, 0, 0, 0.8),
+        0 0 40px -15px rgba(56, 189, 248, 0.16);
+      overflow: hidden;
+      flex-shrink: 0;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    #stage-container.slow-mo-active {
+      border-color: rgba(245, 158, 11, 0.65);
+      box-shadow:
+        0 0 0 1px rgba(245, 158, 11, 0.22),
+        0 24px 60px -12px rgba(0, 0, 0, 0.85),
+        0 0 45px -10px rgba(245, 158, 11, 0.25);
+    }
+
+    #stage-container.director-active {
+      border-color: rgba(16, 185, 129, 0.55);
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Sleek range inputs */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #1E293B;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38BDF8;
+      border: 2px solid #0B0F19;
+      cursor: pointer;
+    }
+
+    input[type="range"].amber-slider::-webkit-slider-thumb {
+      background: #F59E0B;
+    }
+
+    /* Custom subtle scrollbar */
+    .studio-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .studio-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .studio-scroll::-webkit-scrollbar-thumb {
+      background: #1E293B;
+      border-radius: 999px;
+    }
+
+    /* Keycap badge */
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 19px;
+      padding: 0 5px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      color: #CBD5E1;
+      background: #161F33;
+      border: 1px solid #334155;
+      border-bottom-width: 2px;
+      border-radius: 4px;
+    }
+
+    #slowmo-vignette {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 58%, rgba(245, 158, 11, 0.16) 100%);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    #stage-container.slow-mo-active #slowmo-vignette {
+      opacity: 1;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .pulse-dot {
+      animation: pulseDot 1.3s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col md:flex-row w-screen h-screen overflow-hidden bg-[#0B0F19] text-slate-200">
+
+  <!-- LEFT CONTROL SIDEBAR (280px on desktop, hidden in Clean Recording Mode [H]) -->
+  <aside id="studio-sidebar" class="w-full md:w-[280px] max-h-[40vh] md:max-h-full bg-[#111827] border-b md:border-b-0 md:border-r border-slate-800 flex flex-col shrink-0 z-30">
+    <!-- Header -->
+    <div class="px-3.5 py-3 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38BDF8]"></span>
+        <div>
+          <h1 class="text-xs font-mono font-bold tracking-wider uppercase text-slate-100">Game-Feel Studio</h1>
+          <p class="text-[10px] text-slate-400">OBS Explainer Sandbox</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-sound" type="button" title="Toggle Sound FX" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
+          <svg id="icon-sound-on" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/></svg>
+          <svg id="icon-sound-off" class="w-3.5 h-3.5 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/></svg>
+        </button>
+        <button id="btn-hide-ui" type="button" title="Clean Recording Mode (H)" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono text-slate-200 flex items-center gap-1 transition">
+          <span>CLEAN</span>
+          <span class="kbd">H</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable Controls -->
+    <div class="flex-1 overflow-y-auto studio-scroll p-3.5 space-y-3.5">
+
+      <!-- STAGE FORMAT & SPEED -->
+      <section class="space-y-1.5">
+        <div class="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-400">Stage &amp; Speed</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-viewport" type="button" class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs transition">
+            <span class="flex items-center gap-1.5">
+              <span id="viewport-label" class="font-mono font-bold text-sky-400">16:9</span>
+              <span id="viewport-sub" class="text-[10px] text-slate-400">YT</span>
+            </span>
+            <span class="kbd">V</span>
+          </button>
+          <button id="btn-slowmo" type="button" class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs transition">
+            <span id="slowmo-label" class="font-mono font-bold text-slate-200">1.00x</span>
+            <span class="kbd">S</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- AUTO-PLAY DIRECTOR MODE -->
+      <section class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <span id="director-dot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+            <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-200">Director Mode</span>
+          </div>
+          <button id="btn-director-toggle" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono font-semibold text-slate-300 flex items-center gap-1 transition">
+            <span id="director-toggle-text">OFF</span>
+            <span class="kbd">P</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-dir="zone1" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z1 Coyote</span><span class="kbd">7</span>
+          </button>
+          <button data-dir="zone2" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z2 Buffer</span><span class="kbd">8</span>
+          </button>
+          <button data-dir="zone3" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z3 Spikes</span><span class="kbd">9</span>
+          </button>
+          <button data-dir="reel" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-emerald-300 transition">
+            <span>Full Reel</span><span class="kbd">0</span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between pt-1 border-t border-slate-800/80 text-[10px] text-slate-400">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-auto-slowmo" type="checkbox" checked class="accent-amber-400 rounded" />
+            <span>Auto Slow-Mo</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-stage-banners" type="checkbox" checked class="accent-sky-400 rounded" />
+            <span>Banners</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- MECHANICS CONTROLS -->
+      <section class="space-y-2">
+        <div class="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-400">Hidden Mechanics</div>
+
+        <!-- 1. Coyote Time -->
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <button id="toggle-coyote" type="button" class="flex items-center gap-2 text-left">
+              <span id="dot-coyote" class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              <span class="text-xs font-semibold text-slate-100">Coyote Time</span>
+            </button>
+            <div class="flex items-center gap-1.5">
+              <span id="status-coyote" class="text-[10px] font-mono font-bold text-sky-400">ON</span>
+              <span class="kbd">1</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="slider-coyote" type="range" min="40" max="240" step="10" value="120" />
+            <span id="slider-coyote-readout" class="text-[10px] font-mono text-sky-300 w-10 text-right shrink-0">120ms</span>
+          </div>
+        </div>
+
+        <!-- 2. Input Buffering -->
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <button id="toggle-buffer" type="button" class="flex items-center gap-2 text-left">
+              <span id="dot-buffer" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <span class="text-xs font-semibold text-slate-100">Input Buffer</span>
+            </button>
+            <div class="flex items-center gap-1.5">
+              <span id="status-buffer" class="text-[10px] font-mono font-bold text-amber-400">ON</span>
+              <span class="kbd">2</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="slider-buffer" class="amber-slider" type="range" min="40" max="240" step="10" value="130" />
+            <span id="slider-buffer-readout" class="text-[10px] font-mono text-amber-300 w-10 text-right shrink-0">130ms</span>
+          </div>
+        </div>
+
+        <!-- 3. Forgiving Hitboxes -->
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between">
+          <button id="toggle-hitbox" type="button" class="flex items-center gap-2 text-left">
+            <span id="dot-hitbox" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Forgiving Hitbox</span>
+          </button>
+          <div class="flex items-center gap-1.5">
+            <span id="status-hitbox" class="text-[10px] font-mono font-bold text-emerald-400">ON</span>
+            <span class="kbd">3</span>
+          </div>
+        </div>
+
+        <!-- 4. Debug Overlay -->
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between">
+          <button id="toggle-debug" type="button" class="flex items-center gap-2 text-left">
+            <span id="dot-debug" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Debug Overlay</span>
+          </button>
+          <div class="flex items-center gap-1.5">
+            <span id="status-debug" class="text-[10px] font-mono font-bold text-cyan-400">ON</span>
+            <span class="kbd">4</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- QUICK ZONE WARP -->
+      <section class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-400">Manual Zone Warp</span>
+          <button id="btn-reset" type="button" class="text-[10px] font-mono text-slate-400 hover:text-sky-300 flex items-center gap-1 transition">
+            <span>Reset</span><span class="kbd">R</span>
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-zone="0" class="zone-btn px-1.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">01 Coyote</button>
+          <button data-zone="1" class="zone-btn px-1.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">02 Buffer</button>
+          <button data-zone="2" class="zone-btn px-1.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">03 Spikes</button>
+        </div>
+      </section>
+
+      <!-- SHORTCUT LEGEND -->
+      <section class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/80 text-[10px] text-slate-400 space-y-1">
+        <div class="flex justify-between"><span>Move</span><span class="font-mono text-slate-300">A/D or ←/→</span></div>
+        <div class="flex justify-between"><span>Jump</span><span class="font-mono text-slate-300">Space / W / ↑</span></div>
+        <div class="flex justify-between"><span>Slow-Mo (Hold/Toggle)</span><span class="font-mono text-slate-300">Shift / S</span></div>
+        <div class="flex justify-between"><span>Director Reel / Toggle</span><span class="font-mono text-slate-300">7-9, 0 / P</span></div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- MAIN STAGE AREA (Flexbox centered, ResizeObserver drives exact 16:9 or 9:16 sizing) -->
+  <main id="stage-area" class="relative flex-1 min-w-0 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-hidden bg-[#070A12]">
+
+    <!-- Restore UI button shown only in Clean Recording Mode -->
+    <button
+      id="restore-ui-btn"
+      type="button"
+      title="Show Studio Controls (H)"
+      class="hidden fixed top-3 right-3 z-40 items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300 backdrop-blur transition"
+    >
+      <span>STUDIO UI</span>
+      <span class="kbd">H</span>
+    </button>
+
+    <!-- BROADCAST RECORDING FRAME -->
+    <div id="stage-container">
+      <canvas id="game-canvas"></canvas>
+      <div id="slowmo-vignette"></div>
+
+      <!-- IN-STAGE COMPACT HUD PILLS (Captured cleanly in OBS) -->
+      <div class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5 z-20">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div id="hud-coyote" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-sky-400/40 backdrop-blur text-[10px] font-mono font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+            <span class="text-sky-300">COYOTE</span>
+            <span id="hud-coyote-val" class="text-slate-300">120ms</span>
+          </div>
+          <div id="hud-buffer" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-amber-400/40 backdrop-blur text-[10px] font-mono font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            <span class="text-amber-300">BUFFER</span>
+            <span id="hud-buffer-val" class="text-slate-300">130ms</span>
+          </div>
+          <div id="hud-hitbox" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-emerald-400/40 backdrop-blur text-[10px] font-mono font-semibold">
+            <span id="hud-hitbox-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span class="text-emerald-300">HITBOX</span>
+            <span id="hud-hitbox-val" class="text-emerald-200">FORGIVING</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <div id="hud-director" class="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/85 border border-emerald-400/50 backdrop-blur text-[10px] font-mono font-bold text-emerald-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>
+            <span>DIRECTOR</span>
+          </div>
+          <div id="hud-speed" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-slate-700 backdrop-blur text-[10px] font-mono font-semibold text-slate-300">
+            <span id="hud-speed-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+            <span id="hud-speed-val">1.00x</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TOUCH CONTROLS (Mobile / Tablet) -->
+      <div id="touch-controls" class="hidden absolute bottom-[80px] left-3 right-3 z-30 flex items-center justify-between pointer-events-none">
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <button id="btn-touch-left" type="button" class="w-11 h-11 rounded-xl bg-slate-900/80 border border-slate-700 active:bg-sky-500/30 text-slate-200 flex items-center justify-center backdrop-blur">◀</button>
+          <button id="btn-touch-right" type="button" class="w-11 h-11 rounded-xl bg-slate-900/80 border border-slate-700 active:bg-sky-500/30 text-slate-200 flex items-center justify-center backdrop-blur">▶</button>
+        </div>
+        <button id="btn-touch-jump" type="button" class="pointer-events-auto px-4 h-11 rounded-xl bg-sky-500/25 border border-sky-400/60 active:bg-sky-400/40 text-sky-200 font-mono text-xs font-bold backdrop-blur">
+          JUMP
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * GAME-FEEL EXPLAINER STUDIO — REBUILT ENGINE
+     * Fixed-timestep (120Hz) deterministic physics + ResizeObserver 16:9 / 9:16
+     * stage + Auto-Play Director Mode + Live Telemetry Strip.
+     * ============================================================================
+     */
+    (function () {
+      'use strict';
+
+      // Safe DOM getter
+      const $ = (id) => document.getElementById(id);
+
+      // --------------------------------------------------------------------------
+      // 1. CONSTANTS & STUDIO STATE
+      // --------------------------------------------------------------------------
+      const FIXED_DT = 1 / 120; // Deterministic 120Hz physics step (8.333ms)
+      const TELEMETRY_HEIGHT = 72;
+      const TELEMETRY_MAX = 240;
+
+      const COLORS = {
+        bg: '#0B0F19',
+        gridMinor: 'rgba(148, 163, 184, 0.045)',
+        gridMajor: 'rgba(148, 163, 184, 0.095)',
+        platformFill: '#151E30',
+        platformTop: '#334155',
+        platformBorder: '#24324A',
+        cyan: '#38BDF8',
+        amber: '#F59E0B',
+        emerald: '#10B981',
+        rose: '#F43F5E',
+        slate: '#94A3B8',
+      };
+
+      const PHYSICS = {
+        gravity: 1700,
+        maxRunSpeed: 330,
+        groundAccel: 2600,
+        groundFriction: 2200,
+        airAccel: 1850,
+        airFriction: 300,
+        jumpVel: -630,
+        jumpCutMultiplier: 0.55,
+        maxFallSpeed: 980,
+        fallDeathY: 710,
+      };
+
+      const state = {
+        coyoteEnabled: true,
+        coyoteWindowMs: 120,
+        bufferEnabled: true,
+        bufferWindowMs: 130,
+        forgivingHitboxes: true,
+        debugOverlay: true,
+        manualSlowMo: false,
+        shiftHeld: false,
+        directorSlowMo: false,
+        viewportMode: '16:9',
+        cleanMode: false,
+        soundEnabled: true,
+        screenShake: 0,
+        deathFlash: 0,
+        loopBannerTimer: 0,
+      };
+
+      function isSlowMoActive() {
+        return state.manualSlowMo || state.shiftHeld || state.directorSlowMo;
+      }
+
+      // --------------------------------------------------------------------------
+      // 2. WORLD LAYOUT (3 Showcase Zones + Seamless Loop Portal)
+      // --------------------------------------------------------------------------
+      const ZONES = [
+        { id: 0, label: '01 // COYOTE GAP', sub: 'Run off the edge, then jump mid-air', x: 100, y: 235, spawn: { x: 180, y: 386 } },
+        { id: 1, label: '02 // BUFFER STEPS', sub: 'Press Jump just before touching the narrow pad', x: 1020, y: 175, spawn: { x: 1050, y: 276 } },
+        { id: 2, label: '03 // SPIKE GAUNTLET', sub: 'Forgiving inner core vs. strict outer triangle', x: 1960, y: 235, spawn: { x: 1945, y: 386 } },
+        { id: 3, label: '04 // LOOP', sub: 'Seamless cycle back to Zone 01', x: 2745, y: 275, spawn: { x: 180, y: 386 } },
+      ];
+
+      const PLATFORMS = [
+        // Zone 01: Coyote Gap (right edge at x = 560, landing at x = 785)
+        { x: 60, y: 420, w: 500, h: 46, highlightRightEdge: true },
+        { x: 785, y: 420, w: 220, h: 46 },
+
+        // Zone 02: Buffer Steps (drop from y=310 -> narrow step y=460 -> high ledge y=375)
+        { x: 1000, y: 310, w: 220, h: 36, highlightRightEdge: true },
+        { x: 1300, y: 460, w: 140, h: 32, bufferPad: true },
+        { x: 1520, y: 375, w: 210, h: 40 },
+        { x: 1730, y: 420, w: 190, h: 46 },
+
+        // Zone 03: Spike Gauntlet Runway
+        { x: 1920, y: 420, w: 940, h: 46 },
+      ];
+
+      // Spikes sitting on y = 420 (height 30 -> top at y = 390)
+      const SPIKES = [
+        // Cluster A (Used by Director Mode Zone 03 deterministic graze/death)
+        { x: 2170, y: 390, w: 30, h: 30, grazeFlash: 0 },
+        { x: 2200, y: 390, w: 30, h: 30, grazeFlash: 0 },
+
+        // Cluster B
+        { x: 2400, y: 390, w: 30, h: 30, grazeFlash: 0 },
+        { x: 2430, y: 390, w: 30, h: 30, grazeFlash: 0 },
+        { x: 2460, y: 390, w: 30, h: 30, grazeFlash: 0 },
+
+        // Cluster C
+        { x: 2630, y: 390, w: 30, h: 30, grazeFlash: 0 },
+        { x: 2660, y: 390, w: 30, h: 30, grazeFlash: 0 },
+      ];
+
+      const LOOP_PORTAL = { x: 2790, y: 348, w: 36, h: 72 };
+
+      // --------------------------------------------------------------------------
+      // 3. PLAYER, CAMERA, INPUTS, FX & TELEMETRY
+      // --------------------------------------------------------------------------
+      const player = {
+        x: ZONES[0].spawn.x,
+        y: ZONES[0].spawn.y,
+        w: 28,
+        h: 34,
+        vx: 0,
+        vy: 0,
+        facing: 1,
+        grounded: false,
+        wasGrounded: false,
+        jumpedFromGround: false,
+        timeSinceLeftGroundMs: 9999,
+        coyoteActive: false,
+        ghostLedge: null,
+        jumpBufferMs: 0,
+        jumpBufferInitialMs: 0,
+        grazeCooldownMs: 0,
+        squashX: 1,
+        squashY: 1,
+        trail: [],
+        deadHidden: false,
+      };
+
+      const camera = { x: player.x + 70, y: player.y - 10 };
+
+      const manualInput = {
+        left: false,
+        right: false,
+        jumpHeld: false,
+        jumpPressed: false,
+      };
+
+      const virtualInput = {
+        left: false,
+        right: false,
+        jumpHeld: false,
+        jumpPressed: false,
+      };
+
+      const particles = [];
+      const callouts = [];
+      const telemetry = [];
+      let telemetryTickCounter = 0;
+
+      // --------------------------------------------------------------------------
+      // 4. AUTO-PLAY DIRECTOR MODE (Deterministic Fail vs. Success Loops)
+      // --------------------------------------------------------------------------
+      const director = {
+        active: false,
+        mode: 'reel', // 'zone1' | 'zone2' | 'zone3' | 'reel'
+        autoSlowMo: true,
+        showBanners: true,
+        sequence: [],
+        seqIndex: 0,
+        phase: 'running', // 'running' | 'pause'
+        pauseTimer: 0,
+        postActionTimer: 0,
+        hasJumped: false,
+        hasFinishedAction: false,
+        bannerText: '',
+        bannerTone: 'cyan', // 'rose' | 'cyan' | 'amber' | 'emerald'
+      };
+
+      const DIRECTOR_TAKES = {
+        z1_fail: {
+          zone: 0,
+          startX: 310,
+          startY: 386,
+          coyote: false,
+          buffer: true,
+          forgiving: true,
+          banner: 'COYOTE TIME: OFF — STRICT FAIL',
+          tone: 'rose',
+        },
+        z1_pass: {
+          zone: 0,
+          startX: 310,
+          startY: 386,
+          coyote: true,
+          buffer: true,
+          forgiving: true,
+          banner: 'COYOTE TIME: ON — +68ms COYOTE JUMP',
+          tone: 'cyan',
+        },
+        z2_fail: {
+          zone: 1,
+          startX: 1050,
+          startY: 276,
+          coyote: true,
+          buffer: false,
+          forgiving: true,
+          banner: 'INPUT BUFFERING: OFF — INPUT DROPPED',
+          tone: 'rose',
+        },
+        z2_pass: {
+          zone: 1,
+          startX: 1050,
+          startY: 276,
+          coyote: true,
+          buffer: true,
+          forgiving: true,
+          banner: 'INPUT BUFFERING: ON — BUFFERED JUMP',
+          tone: 'amber',
+        },
+        z3_fail: {
+          zone: 2,
+          startX: 1935,
+          startY: 386,
+          coyote: true,
+          buffer: true,
+          forgiving: false,
+          banner: 'FORGIVING HITBOXES: OFF — STRICT DEATH',
+          tone: 'rose',
+        },
+        z3_pass: {
+          zone: 2,
+          startX: 1935,
+          startY: 386,
+          coyote: true,
+          buffer: true,
+          forgiving: true,
+          banner: 'FORGIVING HITBOXES: ON — FORGIVING GRAZE',
+          tone: 'emerald',
+        },
+      };
+
+      function getSequenceForMode(mode) {
+        if (mode === 'zone1') return ['z1_fail', 'z1_pass'];
+        if (mode === 'zone2') return ['z2_fail', 'z2_pass'];
+        if (mode === 'zone3') return ['z3_fail', 'z3_pass'];
+        return ['z1_fail', 'z1_pass', 'z2_fail', 'z2_pass', 'z3_fail', 'z3_pass'];
+      }
+
+      function startDirector(mode) {
+        director.active = true;
+        director.mode = mode || director.mode || 'reel';
+        director.sequence = getSequenceForMode(director.mode);
+        director.seqIndex = 0;
+        state.debugOverlay = true;
+        loadDirectorTake();
+        syncUI();
+      }
+
+      function stopDirector() {
+        director.active = false;
+        state.directorSlowMo = false;
+        player.deadHidden = false;
+        virtualInput.left = false;
+        virtualInput.right = false;
+        virtualInput.jumpHeld = false;
+        virtualInput.jumpPressed = false;
+        syncUI();
+      }
+
+      function toggleDirector() {
+        if (director.active) {
+          stopDirector();
+        } else {
+          startDirector(director.mode);
+        }
+        sfx.toggle(director.active);
+      }
+
+      function loadDirectorTake() {
+        const key = director.sequence[director.seqIndex];
+        const take = DIRECTOR_TAKES[key];
+        if (!take) return;
+
+        // Configure exact mechanic toggles for this take
+        state.coyoteEnabled = take.coyote;
+        state.coyoteWindowMs = 120;
+        state.bufferEnabled = take.buffer;
+        state.bufferWindowMs = 130;
+        state.forgivingHitboxes = take.forgiving;
+        state.directorSlowMo = false;
+
+        // Reset player deterministically
+        player.x = take.startX;
+        player.y = take.startY;
+        player.vx = 0;
+        player.vy = 0;
+        player.facing = 1;
+        player.grounded = true;
+        player.wasGrounded = true;
+        player.jumpedFromGround = false;
+        player.timeSinceLeftGroundMs = 0;
+        player.coyoteActive = false;
+        player.ghostLedge = null;
+        player.jumpBufferMs = 0;
+        player.grazeCooldownMs = 0;
+        player.squashX = 1;
+        player.squashY = 1;
+        player.trail = [];
+        player.deadHidden = false;
+
+        // Snap camera cleanly to start of zone
+        camera.x = player.x + (state.viewportMode === '16:9' ? 110 : 40);
+        camera.y = player.y - 10;
+
+        director.phase = 'running';
+        director.pauseTimer = 0;
+        director.postActionTimer = 0;
+        director.hasJumped = false;
+        director.hasFinishedAction = false;
+        director.bannerText = take.banner;
+        director.bannerTone = take.tone;
+
+        virtualInput.left = false;
+        virtualInput.right = false;
+        virtualInput.jumpHeld = false;
+        virtualInput.jumpPressed = false;
+
+        syncUI();
+      }
+
+      function triggerDirectorPause() {
+        if (director.phase === 'pause') return;
+        director.phase = 'pause';
+        director.pauseTimer = 1.0; // Clean 1.0s pause between Fail and Success
+        state.directorSlowMo = false;
+        virtualInput.right = false;
+        virtualInput.jumpHeld = false;
+        virtualInput.jumpPressed = false;
+        syncUI();
+      }
+
+      function stepDirectorBeforePhysics() {
+        if (!director.active) return;
+
+        const key = director.sequence[director.seqIndex];
+        virtualInput.left = false;
+        virtualInput.jumpPressed = false;
+
+        if (director.phase === 'pause') {
+          virtualInput.right = false;
+          virtualInput.jumpHeld = false;
+          return;
+        }
+
+        // --- ZONE 01: COYOTE TIME ---
+        if (key === 'z1_fail' || key === 'z1_pass') {
+          virtualInput.right = true;
+          virtualInput.jumpHeld = director.hasJumped;
+
+          // Slow-mo right as player approaches edge
+          if (director.autoSlowMo && player.x >= 525 && !director.hasFinishedAction) {
+            if (!state.directorSlowMo) {
+              state.directorSlowMo = true;
+              syncUI();
+            }
+          }
+
+          // Trigger jump at exact ~68ms after leaving ledge (120Hz -> 8 ticks = 66.7ms)
+          if (!director.hasJumped && !player.grounded && player.timeSinceLeftGroundMs >= 65) {
+            director.hasJumped = true;
+            virtualInput.jumpPressed = true;
+            virtualInput.jumpHeld = true;
+          }
+
+          // Success finish: landed on far platform (x >= 785)
+          if (key === 'z1_pass' && director.hasJumped && player.grounded && player.x >= 780) {
+            if (!director.hasFinishedAction) {
+              director.hasFinishedAction = true;
+              state.directorSlowMo = false;
+              syncUI();
+            }
+            director.postActionTimer += FIXED_DT;
+            if (director.postActionTimer >= 0.45) {
+              triggerDirectorPause();
+            }
+          }
+        }
+
+        // --- ZONE 02: INPUT BUFFERING ---
+        else if (key === 'z2_fail' || key === 'z2_pass') {
+          virtualInput.right = true;
+          virtualInput.jumpHeld = director.hasJumped;
+
+          const dist = getDistanceToGroundBelow();
+
+          // Engage slow-mo while dropping toward narrow buffer step
+          if (director.autoSlowMo && !player.grounded && player.vy > 0 && player.x > 1250 && dist < 110 && !director.hasFinishedAction) {
+            if (!state.directorSlowMo) {
+              state.directorSlowMo = true;
+              syncUI();
+            }
+          }
+
+          // Press jump ~85ms before touching narrow step (dist <= 62px while falling)
+          if (!director.hasJumped && !player.grounded && player.vy > 0 && player.x > 1260 && dist <= 62) {
+            director.hasJumped = true;
+            virtualInput.jumpPressed = true;
+            virtualInput.jumpHeld = true;
+          }
+
+          // Fail finish: landed flat on narrow step after dropped input
+          if (key === 'z2_fail' && director.hasJumped && player.grounded && player.y > 410) {
+            if (!director.hasFinishedAction) {
+              director.hasFinishedAction = true;
+              state.directorSlowMo = false;
+              syncUI();
+            }
+            virtualInput.right = false; // Stop flat on the pad to emphasize missed jump
+            director.postActionTimer += FIXED_DT;
+            if (director.postActionTimer >= 0.65) {
+              triggerDirectorPause();
+            }
+          }
+
+          // Success finish: landed cleanly on high ledge (x >= 1520, y <= 350)
+          if (key === 'z2_pass' && director.hasJumped && player.grounded && player.x >= 1515 && player.y <= 360) {
+            if (!director.hasFinishedAction) {
+              director.hasFinishedAction = true;
+              state.directorSlowMo = false;
+              syncUI();
+            }
+            director.postActionTimer += FIXED_DT;
+            if (director.postActionTimer >= 0.45) {
+              triggerDirectorPause();
+            }
+          }
+        }
+
+        // --- ZONE 03: FORGIVING HITBOXES ---
+        else if (key === 'z3_fail' || key === 'z3_pass') {
+          virtualInput.right = true;
+          virtualInput.jumpHeld = director.hasJumped;
+
+          // Jump at exact deterministic x = 1988 so trailing foot skims outer triangle of spike 2 without touching inner core
+          if (!director.hasJumped && player.grounded && player.x >= 1988) {
+            director.hasJumped = true;
+            virtualInput.jumpPressed = true;
+            virtualInput.jumpHeld = true;
+          }
+
+          // Engage slow-mo right as player descends toward spike tip
+          if (director.autoSlowMo && director.hasJumped && player.vy > 0 && player.x >= 2165 && !director.hasFinishedAction) {
+            if (!state.directorSlowMo) {
+              state.directorSlowMo = true;
+              syncUI();
+            }
+          }
+
+          // Success finish: grazed spike and landed safely past Cluster A (x >= 2232)
+          if (key === 'z3_pass' && director.hasJumped && player.grounded && player.x >= 2232) {
+            if (!director.hasFinishedAction) {
+              director.hasFinishedAction = true;
+              state.directorSlowMo = false;
+              syncUI();
+            }
+            director.postActionTimer += FIXED_DT;
+            if (director.postActionTimer >= 0.45) {
+              triggerDirectorPause();
+            }
+          }
+        }
+      }
+
+      function updateDirectorRealTime(rawDt) {
+        if (!director.active) return;
+        if (director.phase === 'pause') {
+          director.pauseTimer -= rawDt;
+          if (director.pauseTimer <= 0) {
+            director.seqIndex = (director.seqIndex + 1) % director.sequence.length;
+            loadDirectorTake();
+          }
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 5. WEB AUDIO SYNTH (Zero External Files)
+      // --------------------------------------------------------------------------
+      let audioCtx = null;
+
+      function playTone(freqStart, freqEnd, duration, type = 'sine', gainVal = 0.07) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (!audioCtx) return;
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const now = audioCtx.currentTime;
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {
+          // Audio blocked before user gesture — safe to ignore
+        }
+      }
+
+      const sfx = {
+        jump: () => playTone(260, 520, 0.10, 'triangle', 0.07),
+        coyoteJump: () => {
+          playTone(360, 760, 0.13, 'sine', 0.09);
+          setTimeout(() => playTone(560, 900, 0.09, 'triangle', 0.05), 35);
+        },
+        bufferJump: () => {
+          playTone(320, 680, 0.12, 'sine', 0.09);
+          setTimeout(() => playTone(620, 920, 0.08, 'sine', 0.05), 30);
+        },
+        fail: () => playTone(175, 90, 0.13, 'sawtooth', 0.05),
+        graze: () => playTone(740, 1120, 0.08, 'sine', 0.05),
+        hit: () => playTone(150, 50, 0.22, 'sawtooth', 0.09),
+        toggle: (on) => playTone(on ? 440 : 320, on ? 640 : 220, 0.06, 'sine', 0.04),
+      };
+
+      // --------------------------------------------------------------------------
+      // 6. RESIZE OBSERVER & CANVAS SIZING (Never 0px, Always Razor-Sharp)
+      // --------------------------------------------------------------------------
+      const stageArea = $('stage-area');
+      const stageContainer = $('stage-container');
+      const canvas = $('game-canvas');
+      const ctx = canvas ? canvas.getContext('2d') : null;
+      const sidebar = $('studio-sidebar');
+      const restoreUiBtn = $('restore-ui-btn');
+      const touchControls = $('touch-controls');
+
+      let stageWidth = 800;
+      let stageHeight = 450;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resizeStage() {
+        if (!stageArea || !stageContainer || !canvas) return;
+        const rect = stageArea.getBoundingClientRect();
+        const pad = state.cleanMode ? 12 : 20;
+        const availW = Math.max(200, rect.width - pad * 2);
+        const availH = Math.max(200, rect.height - pad * 2);
+
+        const targetRatio = state.viewportMode === '16:9' ? (16 / 9) : (9 / 16);
+
+        let w = availW;
+        let h = w / targetRatio;
+        if (h > availH) {
+          h = availH;
+          w = h * targetRatio;
+        }
+
+        stageWidth = Math.max(180, Math.floor(w));
+        stageHeight = Math.max(180, Math.floor(h));
+
+        stageContainer.style.width = stageWidth + 'px';
+        stageContainer.style.height = stageHeight + 'px';
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(stageWidth * dpr);
+        canvas.height = Math.floor(stageHeight * dpr);
+
+        if (touchControls && ('ontouchstart' in window || navigator.maxTouchPoints > 0)) {
+          touchControls.classList.remove('hidden');
+        }
+      }
+
+      // Attach ResizeObserver to stageArea so layout changes (sidebar toggle, window resize, preview pane drag) always resize cleanly
+      if (typeof ResizeObserver !== 'undefined' && stageArea) {
+        const ro = new ResizeObserver(() => resizeStage());
+        ro.observe(stageArea);
+      }
+      window.addEventListener('resize', resizeStage);
+
+      // --------------------------------------------------------------------------
+      // 7. UI SYNCHRONIZATION
+      // --------------------------------------------------------------------------
+      function setText(id, text) {
+        const el = $(id);
+        if (el) el.textContent = text;
+      }
+
+      function syncUI() {
+        const slowMo = isSlowMoActive();
+
+        // HUD pills
+        const hudCoyote = $('hud-coyote');
+        if (hudCoyote) {
+          hudCoyote.style.opacity = state.coyoteEnabled ? '1' : '0.4';
+          setText('hud-coyote-val', state.coyoteEnabled ? `${state.coyoteWindowMs}ms` : 'OFF');
+        }
+
+        const hudBuffer = $('hud-buffer');
+        if (hudBuffer) {
+          hudBuffer.style.opacity = state.bufferEnabled ? '1' : '0.4';
+          setText('hud-buffer-val', state.bufferEnabled ? `${state.bufferWindowMs}ms` : 'OFF');
+        }
+
+        const hudHitbox = $('hud-hitbox');
+        const hudHitboxVal = $('hud-hitbox-val');
+        const hudHitboxDot = $('hud-hitbox-dot');
+        if (hudHitbox && hudHitboxVal && hudHitboxDot) {
+          hudHitbox.style.borderColor = state.forgivingHitboxes ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.55)';
+          hudHitboxVal.textContent = state.forgivingHitboxes ? 'FORGIVING' : 'STRICT';
+          hudHitboxVal.className = state.forgivingHitboxes ? 'text-emerald-200' : 'text-rose-300';
+          hudHitboxDot.className = state.forgivingHitboxes
+            ? 'w-1.5 h-1.5 rounded-full bg-emerald-400'
+            : 'w-1.5 h-1.5 rounded-full bg-rose-500';
+        }
+
+        // Slow-mo HUD
+        if (stageContainer) {
+          stageContainer.classList.toggle('slow-mo-active', slowMo);
+          stageContainer.classList.toggle('director-active', director.active && !slowMo);
+        }
+        setText('hud-speed-val', slowMo ? '0.25x SLOW' : '1.00x');
+        const hudSpeed = $('hud-speed');
+        const hudSpeedDot = $('hud-speed-dot');
+        if (hudSpeed && hudSpeedDot) {
+          hudSpeed.style.borderColor = slowMo ? 'rgba(245,158,11,0.65)' : 'rgba(51,65,85,0.85)';
+          hudSpeed.style.color = slowMo ? '#FCD34D' : '#CBD5E1';
+          hudSpeedDot.className = slowMo
+            ? 'w-1.5 h-1.5 rounded-full bg-amber-400 pulse-dot'
+            : 'w-1.5 h-1.5 rounded-full bg-slate-400';
+        }
+
+        // Director HUD & sidebar
+        const hudDir = $('hud-director');
+        if (hudDir) {
+          hudDir.classList.toggle('hidden', !director.active);
+          hudDir.classList.toggle('flex', director.active);
+        }
+        const dirDot = $('director-dot');
+        if (dirDot) {
+          dirDot.className = director.active
+            ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] pulse-dot'
+            : 'w-2 h-2 rounded-full bg-slate-600';
+        }
+        setText('director-toggle-text', director.active ? 'ON' : 'OFF');
+        document.querySelectorAll('.dir-btn').forEach((btn) => {
+          const isCurrent = director.active && btn.getAttribute('data-dir') === director.mode;
+          btn.style.borderColor = isCurrent ? 'rgba(16, 185, 129, 0.7)' : 'rgb(30, 41, 59)';
+          btn.style.backgroundColor = isCurrent ? 'rgba(16, 185, 129, 0.14)' : 'rgba(2, 6, 23, 0.7)';
+        });
+
+        // Sidebar mechanic states
+        updateToggle('coyote', state.coyoteEnabled, 'bg-sky-400', 'text-sky-400');
+        updateToggle('buffer', state.bufferEnabled, 'bg-amber-400', 'text-amber-400');
+        updateToggle('hitbox', state.forgivingHitboxes, 'bg-emerald-400', 'text-emerald-400', 'STRICT', 'text-rose-400');
+        updateToggle('debug', state.debugOverlay, 'bg-cyan-400', 'text-cyan-400');
+
+        setText('slider-coyote-readout', `${state.coyoteWindowMs}ms`);
+        setText('slider-buffer-readout', `${state.bufferWindowMs}ms`);
+        const sc = $('slider-coyote');
+        if (sc) sc.value = String(state.coyoteWindowMs);
+        const sb = $('slider-buffer');
+        if (sb) sb.value = String(state.bufferWindowMs);
+
+        // Viewport & speed buttons
+        setText('viewport-label', state.viewportMode);
+        setText('viewport-sub', state.viewportMode === '16:9' ? 'YT' : 'SHORTS');
+        const slowLabel = $('slowmo-label');
+        if (slowLabel) {
+          slowLabel.textContent = slowMo ? '0.25x' : '1.00x';
+          slowLabel.className = slowMo ? 'font-mono font-bold text-amber-400' : 'font-mono font-bold text-slate-200';
+        }
+
+        // Clean mode
+        if (sidebar) sidebar.classList.toggle('hidden', state.cleanMode);
+        if (restoreUiBtn) {
+          restoreUiBtn.classList.toggle('hidden', !state.cleanMode);
+          restoreUiBtn.classList.toggle('flex', state.cleanMode);
+        }
+
+        // Sound icons
+        const sOn = $('icon-sound-on');
+        const sOff = $('icon-sound-off');
+        if (sOn && sOff) {
+          sOn.classList.toggle('hidden', !state.soundEnabled);
+          sOff.classList.toggle('hidden', state.soundEnabled);
+        }
+
+        requestAnimationFrame(resizeStage);
+      }
+
+      function updateToggle(id, isOn, onDot, onText, offLabel = 'OFF', offText = 'text-slate-500') {
+        const dot = $(`dot-${id}`);
+        const status = $(`status-${id}`);
+        if (dot) dot.className = `w-2.5 h-2.5 rounded-full ${isOn ? onDot : 'bg-slate-600'}`;
+        if (status) {
+          status.textContent = isOn ? 'ON' : offLabel;
+          status.className = `text-[10px] font-mono font-bold ${isOn ? onText : offText}`;
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 8. PARTICLES, CALLOUTS & TELEMETRY
+      // --------------------------------------------------------------------------
+      function spawnParticles(x, y, color, count = 12, speed = 170) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const m = (0.3 + Math.random() * 0.85) * speed;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(a) * m,
+            vy: Math.sin(a) * m - 45,
+            size: 2 + Math.random() * 3.5,
+            color,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7,
+          });
+        }
+      }
+
+      function spawnCallout(x, y, text, color, subtext = '') {
+        callouts.push({
+          x,
+          y,
+          text,
+          subtext,
+          color,
+          life: 1.35,
+          maxLife: 1.35,
+          vy: -36,
+        });
+      }
+
+      function pushTelemetry(jumpEvent = null) {
+        telemetry.push({
+          grounded: player.grounded && !player.deadHidden,
+          coyote: player.coyoteActive && !player.deadHidden,
+          buffer: player.jumpBufferMs > 0 && !player.deadHidden,
+          jumpEvent, // null | 'normal' | 'coyote' | 'buffer' | 'fail'
+        });
+        if (telemetry.length > TELEMETRY_MAX) {
+          telemetry.shift();
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 9. PHYSICS & GAMEPLAY (Fixed 120Hz Step)
+      // --------------------------------------------------------------------------
+      function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+        return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+      }
+
+      function getSpikeHitbox(spike, forgiving) {
+        if (forgiving) {
+          // Shrunken inner lethal core
+          const insetX = spike.w * 0.30; // 9px each side -> 12px wide
+          const insetTop = spike.h * 0.44; // 13.2px from tip -> top at y+13.2
+          return {
+            x: spike.x + insetX,
+            y: spike.y + insetTop,
+            w: spike.w - insetX * 2,
+            h: spike.h - insetTop,
+          };
+        }
+        // Strict outer bounds matching visual triangle
+        const insetX = spike.w * 0.06;
+        const insetTop = spike.h * 0.06;
+        return {
+          x: spike.x + insetX,
+          y: spike.y + insetTop,
+          w: spike.w - insetX * 2,
+          h: spike.h - insetTop,
+        };
+      }
+
+      function getDistanceToGroundBelow() {
+        const px1 = player.x + 2;
+        const px2 = player.x + player.w - 2;
+        const bottom = player.y + player.h;
+        let minDist = Infinity;
+        for (const p of PLATFORMS) {
+          if (px2 > p.x && px1 < p.x + p.w && p.y >= bottom - 4) {
+            const d = p.y - bottom;
+            if (d < minDist) minDist = d;
+          }
+        }
+        return minDist;
+      }
+
+      function respawnPlayer(zoneIdx = 0, showLoopBanner = false) {
+        const z = ZONES[zoneIdx] || ZONES[0];
+        player.x = z.spawn.x;
+        player.y = z.spawn.y;
+        player.vx = 0;
+        player.vy = 0;
+        player.facing = 1;
+        player.grounded = false;
+        player.wasGrounded = false;
+        player.jumpedFromGround = false;
+        player.timeSinceLeftGroundMs = 9999;
+        player.coyoteActive = false;
+        player.ghostLedge = null;
+        player.jumpBufferMs = 0;
+        player.grazeCooldownMs = 0;
+        player.squashX = 1;
+        player.squashY = 1;
+        player.trail = [];
+        player.deadHidden = false;
+        if (showLoopBanner) state.loopBannerTimer = 1.6;
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, COLORS.cyan, 12, 140);
+      }
+
+      function getNearestZoneIndex() {
+        let best = 0;
+        for (let i = 0; i < 3; i++) {
+          if (player.x >= ZONES[i].x - 80) best = i;
+        }
+        return best;
+      }
+
+      function executeJump(kind) {
+        player.vy = PHYSICS.jumpVel;
+        player.grounded = false;
+        player.jumpedFromGround = true;
+        player.coyoteActive = false;
+        player.jumpBufferMs = 0;
+        player.squashX = 0.76;
+        player.squashY = 1.26;
+
+        const cx = player.x + player.w / 2;
+        const by = player.y + player.h;
+
+        if (kind === 'coyote') {
+          const usedMs = Math.max(1, Math.round(player.timeSinceLeftGroundMs));
+          spawnCallout(cx, player.y - 18, `+${usedMs}ms COYOTE JUMP!`, COLORS.cyan);
+          spawnParticles(cx, by, COLORS.cyan, 16, 180);
+          sfx.coyoteJump();
+          pushTelemetry('coyote');
+        } else if (kind === 'buffer') {
+          const earlyMs = Math.max(1, Math.round(player.jumpBufferInitialMs - player.jumpBufferMs));
+          spawnCallout(cx, player.y - 18, 'BUFFERED JUMP!', COLORS.amber, `pressed ${earlyMs}ms early`);
+          spawnParticles(cx, by, COLORS.amber, 16, 180);
+          sfx.bufferJump();
+          pushTelemetry('buffer');
+        } else {
+          spawnParticles(cx, by, '#94A3B8', 8, 120);
+          sfx.jump();
+          pushTelemetry('normal');
+        }
+      }
+
+      function physicsStep() {
+        const dt = FIXED_DT;
+        const dtMs = dt * 1000;
+
+        // Run Director logic before physics
+        if (director.active) {
+          stepDirectorBeforePhysics();
+        }
+
+        // If player shattered in Director Mode pause, skip movement
+        if (player.deadHidden) {
+          telemetryTickCounter++;
+          if (telemetryTickCounter >= 2) {
+            telemetryTickCounter = 0;
+            pushTelemetry(null);
+          }
+          return;
+        }
+
+        const activeInput = director.active ? virtualInput : manualInput;
+
+        if (player.grazeCooldownMs > 0) {
+          player.grazeCooldownMs = Math.max(0, player.grazeCooldownMs - dtMs);
+        }
+
+        // Horizontal movement
+        const moveDir = (activeInput.right ? 1 : 0) - (activeInput.left ? 1 : 0);
+        if (moveDir !== 0) {
+          player.facing = moveDir;
+          const accel = player.grounded ? PHYSICS.groundAccel : PHYSICS.airAccel;
+          player.vx += moveDir * accel * dt;
+          if (Math.abs(player.vx) > PHYSICS.maxRunSpeed) {
+            player.vx = Math.sign(player.vx) * PHYSICS.maxRunSpeed;
+          }
+        } else {
+          const decel = player.grounded ? PHYSICS.groundFriction : PHYSICS.airFriction;
+          if (Math.abs(player.vx) <= decel * dt) {
+            player.vx = 0;
+          } else {
+            player.vx -= Math.sign(player.vx) * decel * dt;
+          }
+        }
+
+        player.wasGrounded = player.grounded;
+
+        // Coyote timer
+        if (player.grounded) {
+          player.timeSinceLeftGroundMs = 0;
+          player.jumpedFromGround = false;
+          player.coyoteActive = false;
+          player.ghostLedge = null;
+        } else {
+          player.timeSinceLeftGroundMs += dtMs;
+          player.coyoteActive =
+            state.coyoteEnabled &&
+            !player.jumpedFromGround &&
+            player.timeSinceLeftGroundMs <= state.coyoteWindowMs;
+        }
+
+        // Input buffer timer
+        if (player.jumpBufferMs > 0) {
+          player.jumpBufferMs = Math.max(0, player.jumpBufferMs - dtMs);
+        }
+
+        // Jump press evaluation
+        let jumpEvent = null;
+        if (activeInput.jumpPressed) {
+          activeInput.jumpPressed = false;
+
+          if (player.grounded) {
+            executeJump('normal');
+          } else if (player.coyoteActive) {
+            executeJump('coyote');
+          } else {
+            const justLeftLedge = !player.jumpedFromGround && player.timeSinceLeftGroundMs <= 240;
+            const distToGround = getDistanceToGroundBelow();
+            const nearLanding = player.vy >= -30 && distToGround < 115;
+
+            if (!state.coyoteEnabled && justLeftLedge) {
+              const lateMs = Math.max(1, Math.round(player.timeSinceLeftGroundMs));
+              spawnCallout(player.x + player.w / 2, player.y - 18, 'JUMP IGNORED', COLORS.rose, `+${lateMs}ms off ledge`);
+              spawnParticles(player.x + player.w / 2, player.y + player.h, COLORS.rose, 12, 120);
+              sfx.fail();
+              jumpEvent = 'fail';
+            } else if (state.bufferEnabled) {
+              player.jumpBufferMs = state.bufferWindowMs;
+              player.jumpBufferInitialMs = state.bufferWindowMs;
+            } else if (nearLanding) {
+              spawnCallout(player.x + player.w / 2, player.y - 18, 'INPUT DROPPED', COLORS.rose, `${Math.round(distToGround)}px above ground`);
+              spawnParticles(player.x + player.w / 2, player.y + player.h, COLORS.rose, 10, 105);
+              sfx.fail();
+              jumpEvent = 'fail';
+            } else {
+              spawnCallout(player.x + player.w / 2, player.y - 16, 'JUMP IGNORED', COLORS.rose);
+              sfx.fail();
+              jumpEvent = 'fail';
+            }
+          }
+        }
+
+        // Variable jump height cut
+        if (!activeInput.jumpHeld && player.vy < -180) {
+          player.vy *= Math.pow(PHYSICS.jumpCutMultiplier, dt * 12);
+        }
+
+        // Gravity
+        player.vy = Math.min(PHYSICS.maxFallSpeed, player.vy + PHYSICS.gravity * dt);
+
+        // Move X & collide
+        player.x += player.vx * dt;
+        if (player.x < 40) {
+          player.x = 40;
+          player.vx = 0;
+        }
+        for (const p of PLATFORMS) {
+          if (rectOverlap(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+            if (player.vx > 0) {
+              player.x = p.x - player.w;
+              player.vx = 0;
+            } else if (player.vx < 0) {
+              player.x = p.x + p.w;
+              player.vx = 0;
+            }
+          }
+        }
+
+        // Move Y & collide
+        player.y += player.vy * dt;
+        player.grounded = false;
+        for (const p of PLATFORMS) {
+          if (rectOverlap(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+            if (player.vy >= 0) {
+              player.y = p.y - player.h;
+              player.vy = 0;
+              player.grounded = true;
+            } else if (player.vy < 0) {
+              player.y = p.y + p.h;
+              player.vy = 0;
+            }
+          }
+        }
+
+        // Just walked off ledge -> record ghost ledge anchor
+        if (player.wasGrounded && !player.grounded && !player.jumpedFromGround) {
+          player.ghostLedge = {
+            x: player.vx >= 0 ? player.x : player.x + player.w,
+            y: player.y + player.h,
+          };
+        }
+
+        // Just landed -> trigger buffered jump if queued
+        if (!player.wasGrounded && player.grounded) {
+          player.squashX = 1.24;
+          player.squashY = 0.78;
+          spawnParticles(player.x + player.w / 2, player.y + player.h, '#475569', 6, 80);
+          if (state.bufferEnabled && player.jumpBufferMs > 0) {
+            executeJump('buffer');
+          }
+        }
+
+        // Spike collision & forgiving graze
+        for (const spike of SPIKES) {
+          const activeBox = getSpikeHitbox(spike, state.forgivingHitboxes);
+          const outerBox = getSpikeHitbox(spike, false);
+
+          if (rectOverlap(player.x, player.y, player.w, player.h, activeBox.x, activeBox.y, activeBox.w, activeBox.h)) {
+            const label = state.forgivingHitboxes ? 'CORE HIT!' : 'STRICT HITBOX DEATH';
+            spawnCallout(player.x + player.w / 2, player.y - 20, label, COLORS.rose);
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, COLORS.rose, 26, 240);
+            state.screenShake = 11;
+            state.deathFlash = 0.65;
+            sfx.hit();
+
+            if (director.active) {
+              player.deadHidden = true;
+              triggerDirectorPause();
+            } else {
+              respawnPlayer(2, false);
+            }
+            break;
+          } else if (
+            state.forgivingHitboxes &&
+            rectOverlap(player.x, player.y, player.w, player.h, outerBox.x, outerBox.y, outerBox.w, outerBox.h)
+          ) {
+            spike.grazeFlash = 1;
+            if (player.grazeCooldownMs <= 0) {
+              player.grazeCooldownMs = 480;
+              spawnCallout(player.x + player.w / 2, player.y - 20, 'FORGIVING GRAZE!', COLORS.emerald);
+              spawnParticles(player.x + player.w / 2, player.y + player.h, COLORS.emerald, 14, 140);
+              sfx.graze();
+            }
+          }
+        }
+
+        // Loop portal
+        if (!director.active && rectOverlap(player.x, player.y, player.w, player.h, LOOP_PORTAL.x, LOOP_PORTAL.y, LOOP_PORTAL.w, LOOP_PORTAL.h)) {
+          sfx.coyoteJump();
+          respawnPlayer(0, true);
+        }
+
+        // Pit fall
+        if (player.y > PHYSICS.fallDeathY) {
+          sfx.fail();
+          if (director.active) {
+            player.deadHidden = true;
+            triggerDirectorPause();
+          } else {
+            respawnPlayer(getNearestZoneIndex(), false);
+          }
+        }
+
+        // Trail
+        if (Math.hypot(player.vx, player.vy) > 120) {
+          if (telemetryTickCounter % 2 === 0) {
+            player.trail.push({ x: player.x, y: player.y, alpha: 0.38, coyote: player.coyoteActive });
+            if (player.trail.length > 9) player.trail.shift();
+          }
+        }
+        for (let i = player.trail.length - 1; i >= 0; i--) {
+          player.trail[i].alpha -= dt * 2.4;
+          if (player.trail[i].alpha <= 0) player.trail.splice(i, 1);
+        }
+
+        // Telemetry at 60Hz (every 2nd 120Hz step) or immediately on jumpEvent
+        telemetryTickCounter++;
+        if (jumpEvent) {
+          pushTelemetry(jumpEvent);
+          telemetryTickCounter = 0;
+        } else if (telemetryTickCounter >= 2) {
+          telemetryTickCounter = 0;
+          pushTelemetry(null);
+        }
+      }
+
+      function updateVisualFX(rawDt) {
+        const dt = Math.min(rawDt, 0.05);
+        const fxDt = dt * (isSlowMoActive() ? 0.35 : 1.0);
+
+        if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 30);
+        if (state.deathFlash > 0) state.deathFlash = Math.max(0, state.deathFlash - dt * 2.6);
+        if (state.loopBannerTimer > 0) state.loopBannerTimer = Math.max(0, state.loopBannerTimer - dt);
+
+        player.squashX += (1 - player.squashX) * Math.min(1, dt * 14);
+        player.squashY += (1 - player.squashY) * Math.min(1, dt * 14);
+
+        for (const s of SPIKES) {
+          if (s.grazeFlash > 0) s.grazeFlash = Math.max(0, s.grazeFlash - dt * 2.5);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * fxDt;
+          pt.y += pt.vy * fxDt;
+          pt.vy += 420 * fxDt;
+          pt.life -= fxDt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+
+        const calloutDt = dt * (isSlowMoActive() ? 0.6 : 1.0);
+        for (let i = callouts.length - 1; i >= 0; i--) {
+          const c = callouts[i];
+          c.y += c.vy * calloutDt;
+          c.vy *= Math.pow(0.25, calloutDt);
+          c.life -= calloutDt;
+          if (c.life <= 0) callouts.splice(i, 1);
+        }
+
+        // Smooth camera tracking
+        const lookAhead = state.viewportMode === '16:9' ? player.facing * 75 : player.facing * 32;
+        const targetX = player.x + player.w / 2 + lookAhead;
+        const targetY = player.y + player.h / 2 - 20;
+        const smooth = 1 - Math.exp(-7.5 * dt);
+        camera.x += (targetX - camera.x) * smooth;
+        camera.y += (targetY - camera.y) * smooth;
+      }
+
+      // --------------------------------------------------------------------------
+      // 10. RENDERING ENGINE
+      // --------------------------------------------------------------------------
+      function render() {
+        if (!ctx) return;
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const W = stageWidth;
+        const H = stageHeight;
+        const viewH = H - TELEMETRY_HEIGHT;
+
+        // Clear background
+        ctx.fillStyle = COLORS.bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Adaptive zoom so 16:9 and 9:16 both frame action cleanly
+        const baseScale = state.viewportMode === '16:9'
+          ? Math.min(W / 900, viewH / 470)
+          : Math.min(W / 420, viewH / 560);
+        const worldScale = Math.max(0.48, Math.min(1.5, baseScale));
+
+        const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake : 0;
+        const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake : 0;
+
+        // World Viewport Clip
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, W, viewH);
+        ctx.clip();
+
+        ctx.translate(W / 2 + shakeX, viewH * 0.56 + shakeY);
+        ctx.scale(worldScale, worldScale);
+        ctx.translate(-camera.x, -camera.y);
+
+        drawGrid(W, viewH, worldScale);
+        drawZoneLabels();
+        drawCoyoteGhostLedge();
+        drawPlatforms();
+        drawLoopPortal();
+        drawSpikes();
+        if (!player.deadHidden) drawPlayer();
+        drawParticles();
+        drawCallouts();
+
+        ctx.restore(); // End world clip
+
+        // Death flash overlay
+        if (state.deathFlash > 0) {
+          ctx.fillStyle = `rgba(244, 63, 94, ${state.deathFlash * 0.28})`;
+          ctx.fillRect(0, 0, W, viewH);
+        }
+
+        // Director Mode Broadcast Banner
+        if (director.active && director.showBanners && director.bannerText) {
+          drawBroadcastBanner(W, director.bannerText, director.bannerTone);
+        } else if (state.loopBannerTimer > 0) {
+          drawBroadcastBanner(W, 'COURSE COMPLETE — LOOPING TO ZONE 01', 'emerald', Math.min(1, state.loopBannerTimer * 2));
+        }
+
+        // Telemetry Strip (Always rendered at bottom of canvas)
+        drawTelemetryStrip(W, H, TELEMETRY_HEIGHT);
+
+        ctx.restore();
+      }
+
+      function drawBroadcastBanner(W, text, tone, alpha = 1) {
+        const palette = {
+          rose: { bg: 'rgba(244, 63, 94, 0.16)', border: 'rgba(244, 63, 94, 0.7)', fg: '#FDA4AF' },
+          cyan: { bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.7)', fg: '#7DD3FC' },
+          amber: { bg: 'rgba(245, 158, 11, 0.16)', border: 'rgba(245, 158, 11, 0.7)', fg: '#FCD34D' },
+          emerald: { bg: 'rgba(16, 185, 129, 0.16)', border: 'rgba(16, 185, 129, 0.7)', fg: '#6EE7B7' },
+        }[tone] || { bg: 'rgba(56,189,248,0.16)', border: 'rgba(56,189,248,0.7)', fg: '#7DD3FC' };
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const fontSize = W < 420 ? 10 : 12;
+        ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+        const tw = ctx.measureText(text).width;
+        const boxW = Math.min(W - 24, tw + 28);
+        const boxH = 26;
+        const bx = W / 2 - boxW / 2;
+        const by = 40;
+
+        roundRect(ctx, bx, by, boxW, boxH, 999);
+        ctx.fillStyle = 'rgba(6, 9, 17, 0.85)';
+        ctx.fill();
+        ctx.fillStyle = palette.bg;
+        ctx.fill();
+        ctx.strokeStyle = palette.border;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = palette.fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, W / 2, by + boxH / 2 + 0.5, boxW - 16);
+        ctx.restore();
+      }
+
+      function drawGrid(W, viewH, scale) {
+        const halfW = (W / 2) / scale + 80;
+        const halfH = (viewH / 2) / scale + 120;
+        const minX = Math.floor((camera.x - halfW) / 40) * 40;
+        const maxX = Math.ceil((camera.x + halfW) / 40) * 40;
+        const minY = Math.floor((camera.y - halfH) / 40) * 40;
+        const maxY = Math.ceil((camera.y + halfH) / 40) * 40;
+
+        ctx.lineWidth = 1;
+        for (let x = minX; x <= maxX; x += 40) {
+          ctx.strokeStyle = x % 200 === 0 ? COLORS.gridMajor : COLORS.gridMinor;
+          ctx.beginPath();
+          ctx.moveTo(x, minY);
+          ctx.lineTo(x, maxY);
+          ctx.stroke();
+        }
+        for (let y = minY; y <= maxY; y += 40) {
+          ctx.strokeStyle = y % 200 === 0 ? COLORS.gridMajor : COLORS.gridMinor;
+          ctx.beginPath();
+          ctx.moveTo(minX, y);
+          ctx.lineTo(maxX, y);
+          ctx.stroke();
+        }
+      }
+
+      function drawZoneLabels() {
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        for (const z of ZONES) {
+          ctx.font = '700 20px "JetBrains Mono", monospace';
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+          ctx.fillText(z.label, z.x, z.y);
+          ctx.font = '500 12px "Inter", sans-serif';
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+          ctx.fillText(z.sub, z.x, z.y + 26);
+        }
+        ctx.restore();
+      }
+
+      function drawCoyoteGhostLedge() {
+        if (state.debugOverlay && state.coyoteEnabled) {
+          const distPx = PHYSICS.maxRunSpeed * (state.coyoteWindowMs / 1000);
+          for (const p of PLATFORMS) {
+            if (!p.highlightRightEdge) continue;
+            ctx.save();
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.11)';
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1.4;
+            ctx.fillRect(p.x + p.w, p.y, distPx, 10);
+            ctx.strokeRect(p.x + p.w, p.y, distPx, 10);
+            ctx.setLineDash([]);
+            ctx.font = '600 9px "JetBrains Mono", monospace';
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.8)';
+            ctx.textAlign = 'center';
+            ctx.fillText(`COYOTE ${state.coyoteWindowMs}ms`, p.x + p.w + distPx / 2, p.y - 6);
+            ctx.restore();
+          }
+        }
+
+        if (player.coyoteActive && player.ghostLedge && !player.deadHidden) {
+          const ratio = Math.max(0, 1 - player.timeSinceLeftGroundMs / state.coyoteWindowMs);
+          const gx = player.ghostLedge.x;
+          const gy = player.ghostLedge.y;
+          const pc = player.x + player.w / 2;
+          const left = Math.min(gx, pc);
+          const width = Math.max(16, Math.abs(pc - gx) + 10);
+
+          ctx.save();
+          const grad = ctx.createLinearGradient(left, gy, left + width, gy);
+          grad.addColorStop(0, `rgba(56, 189, 248, ${0.45 * ratio})`);
+          grad.addColorStop(1, `rgba(56, 189, 248, ${0.15 * ratio})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(left, gy, width, 8);
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.95 * ratio})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(left, gy);
+          ctx.lineTo(left + width, gy);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawPlatforms() {
+        for (const p of PLATFORMS) {
+          ctx.save();
+          roundRect(ctx, p.x, p.y, p.w, p.h, 6);
+          ctx.fillStyle = COLORS.platformFill;
+          ctx.fill();
+          ctx.strokeStyle = COLORS.platformBorder;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.fillStyle = p.bufferPad ? 'rgba(245, 158, 11, 0.6)' : COLORS.platformTop;
+          roundRect(ctx, p.x + 1, p.y + 1, p.w - 2, 4, 3);
+          ctx.fill();
+
+          if (p.highlightRightEdge) {
+            ctx.fillStyle = COLORS.cyan;
+            ctx.fillRect(p.x + p.w - 6, p.y, 6, 10);
+          }
+
+          if (p.bufferPad) {
+            ctx.font = '600 9px "JetBrains Mono", monospace';
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.72)';
+            ctx.textAlign = 'center';
+            ctx.fillText('BUFFER PAD', p.x + p.w / 2, p.y + 20);
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawLoopPortal() {
+        const pulse = 0.75 + Math.sin(performance.now() / 260) * 0.25;
+        ctx.save();
+        roundRect(ctx, LOOP_PORTAL.x, LOOP_PORTAL.y, LOOP_PORTAL.w, LOOP_PORTAL.h, 8);
+        ctx.fillStyle = `rgba(16, 185, 129, ${0.14 * pulse})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(16, 185, 129, ${0.85 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = '700 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#6EE7B7';
+        ctx.textAlign = 'center';
+        ctx.fillText('LOOP', LOOP_PORTAL.x + LOOP_PORTAL.w / 2, LOOP_PORTAL.y - 8);
+        ctx.restore();
+      }
+
+      function drawSpikes() {
+        for (const s of SPIKES) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y + s.h);
+          ctx.lineTo(s.x + s.w / 2, s.y);
+          ctx.lineTo(s.x + s.w, s.y + s.h);
+          ctx.closePath();
+
+          ctx.fillStyle = s.grazeFlash > 0 ? '#10B981' : '#2D1521';
+          ctx.fill();
+          ctx.strokeStyle = s.grazeFlash > 0 ? '#34D399' : COLORS.rose;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          if (state.debugOverlay) {
+            const outer = getSpikeHitbox(s, false);
+            const active = getSpikeHitbox(s, state.forgivingHitboxes);
+
+            // Outer strict hitbox (dashed red)
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+            ctx.setLineDash([3, 3]);
+            ctx.lineWidth = 1;
+            ctx.strokeRect(outer.x, outer.y, outer.w, outer.h);
+            ctx.setLineDash([]);
+
+            // Active inner/outer core
+            ctx.fillStyle = state.forgivingHitboxes ? 'rgba(16, 185, 129, 0.32)' : 'rgba(244, 63, 94, 0.30)';
+            ctx.strokeStyle = state.forgivingHitboxes ? COLORS.emerald : COLORS.rose;
+            ctx.lineWidth = 1.4;
+            ctx.fillRect(active.x, active.y, active.w, active.h);
+            ctx.strokeRect(active.x, active.y, active.w, active.h);
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawPlayer() {
+        for (const tr of player.trail) {
+          ctx.save();
+          roundRect(ctx, tr.x, tr.y, player.w, player.h, 6);
+          ctx.fillStyle = tr.coyote
+            ? `rgba(56, 189, 248, ${tr.alpha * 0.8})`
+            : `rgba(56, 189, 248, ${tr.alpha * 0.35})`;
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const cx = player.x + player.w / 2;
+        const cy = player.y + player.h / 2;
+
+        // Expanding Amber Input Buffer Ring
+        if (state.bufferEnabled && player.jumpBufferMs > 0) {
+          const ratio = player.jumpBufferMs / Math.max(1, player.jumpBufferInitialMs);
+          const radius = 22 + (1 - ratio) * 20;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(245, 158, 11, ${0.85 * ratio + 0.15})`;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+          ctx.strokeStyle = '#FCD34D';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.font = '700 10px "JetBrains Mono", monospace';
+          ctx.fillStyle = COLORS.amber;
+          ctx.textAlign = 'center';
+          ctx.fillText(`BUF ${Math.ceil(player.jumpBufferMs)}ms`, cx, player.y - 12);
+          ctx.restore();
+        }
+
+        // Live Coyote Countdown
+        if (player.coyoteActive) {
+          const elapsed = Math.min(state.coyoteWindowMs, Math.round(player.timeSinceLeftGroundMs));
+          ctx.save();
+          ctx.font = '700 11px "JetBrains Mono", monospace';
+          ctx.fillStyle = COLORS.cyan;
+          ctx.textAlign = 'center';
+          ctx.fillText(`COYOTE ${elapsed}ms / ${state.coyoteWindowMs}ms`, cx, player.y - 14);
+          ctx.restore();
+        }
+
+        // Player body
+        ctx.save();
+        ctx.translate(cx, player.y + player.h);
+        ctx.scale(player.squashX, player.squashY);
+
+        ctx.shadowColor = player.coyoteActive ? 'rgba(56, 189, 248, 0.85)' : 'rgba(56, 189, 248, 0.35)';
+        ctx.shadowBlur = player.coyoteActive ? 18 : 10;
+
+        roundRect(ctx, -player.w / 2, -player.h, player.w, player.h, 6);
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        roundRect(ctx, -player.w / 2 + 2, -player.h + 2, player.w - 4, player.h - 4, 4);
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Eyes
+        const ex = player.facing * 4;
+        const ey = -player.h + 12;
+        ctx.fillStyle = '#0B0F19';
+        ctx.beginPath();
+        ctx.arc(ex - 3.5, ey, 2.3, 0, Math.PI * 2);
+        ctx.arc(ex + 4.5, ey, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Debug overlay: collider + ground raycast
+        if (state.debugOverlay) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+          ctx.setLineDash([3, 2]);
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(player.x, player.y, player.w, player.h);
+          ctx.setLineDash([]);
+
+          if (!player.grounded) {
+            const dist = getDistanceToGroundBelow();
+            if (dist < 180) {
+              const sy = player.y + player.h;
+              ctx.strokeStyle = 'rgba(245, 158, 11, 0.6)';
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(cx, sy);
+              ctx.lineTo(cx, sy + dist);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.font = '600 9px "JetBrains Mono", monospace';
+              ctx.fillStyle = 'rgba(245, 158, 11, 0.9)';
+              ctx.textAlign = 'left';
+              ctx.fillText(`${Math.round(dist)}px`, cx + 5, sy + dist / 2 + 3);
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawParticles() {
+        for (const pt of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+          ctx.restore();
+        }
+      }
+
+      function drawCallouts() {
+        for (const c of callouts) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, c.life / 0.35);
+          ctx.font = '700 11px "JetBrains Mono", monospace';
+          const tw = ctx.measureText(c.text).width;
+          const boxW = tw + 16;
+          const boxH = 22;
+
+          roundRect(ctx, c.x - boxW / 2, c.y - boxH / 2, boxW, boxH, 6);
+          ctx.fillStyle = 'rgba(6, 9, 17, 0.92)';
+          ctx.fill();
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.fillStyle = c.color;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(c.text, c.x, c.y + 0.5);
+
+          if (c.subtext) {
+            ctx.font = '500 9px "JetBrains Mono", monospace';
+            ctx.fillStyle = '#CBD5E1';
+            ctx.fillText(c.subtext, c.x, c.y + 18);
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawTelemetryStrip(W, H, stripH) {
+        const y0 = H - stripH;
+        const labelW = W < 400 ? 54 : 74;
+        const plotX = labelW;
+        const plotW = Math.max(40, W - labelW - 10);
+
+        ctx.fillStyle = 'rgba(6, 9, 17, 0.92)';
+        ctx.fillRect(0, y0, W, stripH);
+
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, y0 + 0.5);
+        ctx.lineTo(W, y0 + 0.5);
+        ctx.stroke();
+
+        const rows = [
+          { label: 'GROUND', color: '#E2E8F0' },
+          { label: 'COYOTE', color: '#38BDF8' },
+          { label: 'BUFFER', color: '#F59E0B' },
+          { label: 'JUMP IN', color: '#10B981' },
+        ];
+
+        const rowH = (stripH - 10) / rows.length;
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.textBaseline = 'middle';
+
+        rows.forEach((row, idx) => {
+          const ry = y0 + 5 + idx * rowH;
+          ctx.fillStyle = row.color;
+          ctx.textAlign = 'right';
+          ctx.fillText(row.label, labelW - 8, ry + rowH / 2);
+
+          ctx.fillStyle = 'rgba(30, 41, 59, 0.55)';
+          ctx.fillRect(plotX, ry + 3, plotW, rowH - 6);
+        });
+
+        const stepX = plotW / TELEMETRY_MAX;
+        const startIdx = Math.max(0, telemetry.length - TELEMETRY_MAX);
+
+        for (let i = startIdx; i < telemetry.length; i++) {
+          const sample = telemetry[i];
+          const x = plotX + (i - startIdx + (TELEMETRY_MAX - telemetry.length)) * stepX;
+          const barW = Math.max(1.5, stepX + 0.5);
+
+          if (sample.grounded) {
+            ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+            ctx.fillRect(x, y0 + 5 + 3, barW, rowH - 6);
+          }
+          if (sample.coyote) {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+            ctx.fillRect(x, y0 + 5 + rowH + 3, barW, rowH - 6);
+          }
+          if (sample.buffer) {
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.9)';
+            ctx.fillRect(x, y0 + 5 + rowH * 2 + 3, barW, rowH - 6);
+          }
+          if (sample.jumpEvent) {
+            let col = COLORS.emerald;
+            if (sample.jumpEvent === 'fail') col = COLORS.rose;
+            else if (sample.jumpEvent === 'coyote') col = COLORS.cyan;
+            else if (sample.jumpEvent === 'buffer') col = COLORS.amber;
+
+            ctx.fillStyle = col;
+            ctx.fillRect(x - 1, y0 + 5 + rowH * 3 + 1, Math.max(3, barW), rowH - 2);
+          }
+        }
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      // --------------------------------------------------------------------------
+      // 11. INPUTS & EVENT BINDINGS (Safe null-checked bindings)
+      // --------------------------------------------------------------------------
+      function bindClick(id, fn) {
+        const el = $(id);
+        if (el) {
+          el.addEventListener('click', () => {
+            fn();
+            el.blur();
+          });
+        }
+      }
+
+      function toggleCoyote() { state.coyoteEnabled = !state.coyoteEnabled; sfx.toggle(state.coyoteEnabled); syncUI(); }
+      function toggleBuffer() { state.bufferEnabled = !state.bufferEnabled; sfx.toggle(state.bufferEnabled); syncUI(); }
+      function toggleHitbox() { state.forgivingHitboxes = !state.forgivingHitboxes; sfx.toggle(state.forgivingHitboxes); syncUI(); }
+      function toggleDebug() { state.debugOverlay = !state.debugOverlay; sfx.toggle(state.debugOverlay); syncUI(); }
+      function toggleSlowMo() { state.manualSlowMo = !state.manualSlowMo; sfx.toggle(state.manualSlowMo); syncUI(); }
+      function toggleViewport() { state.viewportMode = state.viewportMode === '16:9' ? '9:16' : '16:9'; sfx.toggle(true); syncUI(); }
+      function toggleCleanMode() { state.cleanMode = !state.cleanMode; syncUI(); }
+
+      bindClick('toggle-coyote', toggleCoyote);
+      bindClick('toggle-buffer', toggleBuffer);
+      bindClick('toggle-hitbox', toggleHitbox);
+      bindClick('toggle-debug', toggleDebug);
+      bindClick('btn-slowmo', toggleSlowMo);
+      bindClick('btn-viewport', toggleViewport);
+      bindClick('btn-hide-ui', toggleCleanMode);
+      bindClick('restore-ui-btn', toggleCleanMode);
+      bindClick('btn-director-toggle', toggleDirector);
+      bindClick('btn-reset', () => {
+        if (director.active) loadDirectorTake();
+        else respawnPlayer(getNearestZoneIndex(), false);
+      });
+      bindClick('btn-sound', () => {
+        state.soundEnabled = !state.soundEnabled;
+        syncUI();
+      });
+
+      const sliderCoyote = $('slider-coyote');
+      if (sliderCoyote) {
+        sliderCoyote.addEventListener('input', (e) => {
+          state.coyoteWindowMs = parseInt(e.target.value, 10);
+          syncUI();
+        });
+      }
+
+      const sliderBuffer = $('slider-buffer');
+      if (sliderBuffer) {
+        sliderBuffer.addEventListener('input', (e) => {
+          state.bufferWindowMs = parseInt(e.target.value, 10);
+          syncUI();
+        });
+      }
+
+      const chkAutoSlow = $('chk-auto-slowmo');
+      if (chkAutoSlow) {
+        chkAutoSlow.addEventListener('change', (e) => {
+          director.autoSlowMo = e.target.checked;
+          if (!director.autoSlowMo) state.directorSlowMo = false;
+          syncUI();
+        });
+      }
+
+      const chkBanners = $('chk-stage-banners');
+      if (chkBanners) {
+        chkBanners.addEventListener('change', (e) => {
+          director.showBanners = e.target.checked;
+        });
+      }
+
+      document.querySelectorAll('.dir-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          startDirector(btn.getAttribute('data-dir'));
+          sfx.toggle(true);
+          btn.blur();
+        });
+      });
+
+      document.querySelectorAll('.zone-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (director.active) stopDirector();
+          const idx = parseInt(btn.getAttribute('data-zone'), 10);
+          respawnPlayer(idx, false);
+          btn.blur();
+        });
+      });
+
+      // Keyboard controls (A/D & Arrow keys stay 100% free; P toggles Director Mode)
+      window.addEventListener('keydown', (e) => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.repeat) return;
+
+        switch (e.code) {
+          case 'KeyA':
+          case 'ArrowLeft':
+            manualInput.left = true;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            manualInput.right = true;
+            break;
+          case 'Space':
+          case 'KeyW':
+          case 'ArrowUp':
+            manualInput.jumpHeld = true;
+            manualInput.jumpPressed = true;
+            break;
+          case 'Digit1': toggleCoyote(); break;
+          case 'Digit2': toggleBuffer(); break;
+          case 'Digit3': toggleHitbox(); break;
+          case 'Digit4': toggleDebug(); break;
+          case 'Digit7': startDirector('zone1'); sfx.toggle(true); break;
+          case 'Digit8': startDirector('zone2'); sfx.toggle(true); break;
+          case 'Digit9': startDirector('zone3'); sfx.toggle(true); break;
+          case 'Digit0': startDirector('reel'); sfx.toggle(true); break;
+          case 'KeyP': toggleDirector(); break;
+          case 'KeyS': toggleSlowMo(); break;
+          case 'ShiftLeft':
+          case 'ShiftRight':
+            state.shiftHeld = true;
+            syncUI();
+            break;
+          case 'KeyV': toggleViewport(); break;
+          case 'KeyH': toggleCleanMode(); break;
+          case 'KeyR':
+            if (director.active) loadDirectorTake();
+            else respawnPlayer(getNearestZoneIndex(), false);
+            break;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        switch (e.code) {
+          case 'KeyA':
+          case 'ArrowLeft':
+            manualInput.left = false;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            manualInput.right = false;
+            break;
+          case 'Space':
+          case 'KeyW':
+          case 'ArrowUp':
+            manualInput.jumpHeld = false;
+            break;
+          case 'ShiftLeft':
+          case 'ShiftRight':
+            state.shiftHeld = false;
+            syncUI();
+            break;
+        }
+      });
+
+      // Touch controls
+      function bindTouch(id, downFn, upFn) {
+        const el = $(id);
+        if (!el) return;
+        const down = (e) => { e.preventDefault(); downFn(); };
+        const up = (e) => { e.preventDefault(); upFn(); };
+        el.addEventListener('touchstart', down, { passive: false });
+        el.addEventListener('touchend', up, { passive: false });
+        el.addEventListener('touchcancel', up, { passive: false });
+        el.addEventListener('mousedown', down);
+        el.addEventListener('mouseup', up);
+        el.addEventListener('mouseleave', up);
+      }
+
+      bindTouch('btn-touch-left', () => (manualInput.left = true), () => (manualInput.left = false));
+      bindTouch('btn-touch-right', () => (manualInput.right = true), () => (manualInput.right = false));
+      bindTouch(
+        'btn-touch-jump',
+        () => { manualInput.jumpHeld = true; manualInput.jumpPressed = true; },
+        () => (manualInput.jumpHeld = false)
+      );
+
+      // --------------------------------------------------------------------------
+      // 12. MAIN ANIMATION LOOP (Fixed-Timestep Accumulator)
+      // --------------------------------------------------------------------------
+      let lastTime = 0;
+      let accumulator = 0;
+
+      function gameLoop(timestamp) {
+        try {
+          if (!lastTime) lastTime = timestamp;
+          const rawDt = Math.min((timestamp - lastTime) / 1000, 0.05);
+          lastTime = timestamp;
+
+          // Director pause timer runs in real time
+          updateDirectorRealTime(rawDt);
+
+          // Scale simulation time for 0.25x slow-mo
+          const timeScale = isSlowMoActive() ? 0.25 : 1.0;
+          accumulator += rawDt * timeScale;
+
+          let steps = 0;
+          while (accumulator >= FIXED_DT && steps < 8) {
+            physicsStep();
+            accumulator -= FIXED_DT;
+            steps++;
+          }
+
+          updateVisualFX(rawDt);
+          render();
+        } catch (err) {
+          console.error('Studio loop error:', err);
+        }
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      function init() {
+        syncUI();
+        resizeStage();
+        respawnPlayer(0, false);
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = init;
+    })();
+  </script>
+</body>
+</html>

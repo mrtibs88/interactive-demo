@@ -1,0 +1,51 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/ep1",
+      "destination": "/game-feel",
+      "permanent": false
+    },
+    {
+      "source": "/ep2",
+      "destination": "/camera-tricks",
+      "permanent": false
+    },
+    {
+      "source": "/ep3",
+      "destination": "/fake-randomness",
+      "permanent": false
+    },
+    {
+      "source": "/ep4",
+      "destination": "/combat-juice",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, must-revalidate"
+        }
+      ]
+    }
+  ]
+}

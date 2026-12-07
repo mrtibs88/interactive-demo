@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hidden Game Mechanics: Interactive Demos</title>
+  <meta name="description" content="Interactive demos of the hidden mechanics behind great games. Switch each trick off and on and feel the difference.">
+  <meta property="og:title" content="Hidden Game Mechanics: Interactive Demos">
+  <meta property="og:description" content="Switch each hidden game mechanic off and on and feel the difference yourself.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#0B0F19">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow mono"><span class="dot"></span> Interactive demos</p>
+      <h1 id="site-title">Hidden Game Mechanics</h1>
+      <p class="tagline" id="site-tagline"></p>
+      <a class="yt-link" id="site-youtube" hidden target="_blank" rel="noopener">Watch the videos on YouTube &rarr;</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="demos-h">
+      <h2 id="demos-h" class="section-h mono">Episodes</h2>
+      <div class="grid" id="demo-grid"></div>
+    </section>
+
+    <section class="controls" aria-labelledby="keys-h">
+      <h2 id="keys-h" class="section-h mono">Inside an episode demo</h2>
+      <p class="note">The demos work best on a computer with a keyboard. On a phone, use the on-screen panels.</p>
+      <dl class="keys">
+        <div><dt><kbd>7</kbd><kbd>8</kbd><kbd>9</kbd></dt><dd>Auto-play zone 1, 2 or 3 (fail, then fixed)</dd></div>
+        <div><dt><kbd>0</kbd></dt><dd>Full reel of every zone</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Turn auto-play off and try it yourself</dd></div>
+        <div><dt><kbd>1</kbd>&ndash;<kbd>4</kbd></dt><dd>Switch each mechanic and the debug overlay</dd></div>
+        <div><dt><kbd>S</kbd></dt><dd>Slow motion on or off (or hold <kbd>Shift</kbd>)</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Reset the zone</dd></div>
+        <div><dt><kbd>V</kbd></dt><dd>Switch between wide and vertical view</dd></div>
+        <div><dt><kbd>H</kbd></dt><dd>Hide or show the panels</dd></div>
+      </dl>
+    </section>
+  </main>
+
+  <footer class="wrap footer mono">
+    <span id="year"></span> &middot; Built as single-file HTML demos.
+  </footer>
+
+  <script src="/demos.js"></script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

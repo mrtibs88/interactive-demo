@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fake Randomness Explainer Studio (Episode 3)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      } } },
+    };
+  </script>
+
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; padding: 0; width: 100vw; height: 100vh; overflow: hidden; background: #070a12; color: #e2e8f0; font-family: Inter, system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; }
+    #wrap { flex: 1; min-height: 0; display: grid; place-items: center; padding: 14px; }
+    #stage { position: relative; border: 1px solid #1e293b; border-radius: 14px; overflow: hidden; box-shadow: 0 30px 90px #000a; }
+    #cv { display: block; width: 100%; height: 100%; }
+    .clean #chrome-top, .clean #chrome-bot { display: none !important; }
+    .clean #wrap { padding: 0; }
+    .clean #stage { border: 0; border-radius: 0; box-shadow: none; }
+    .kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px solid #334155; border-radius: 4px; background: #0f172a; color: #cbd5e1; font: 600 10px/1.4 "JetBrains Mono", monospace; text-align: center; }
+    #hud-contract { position: fixed; left: -10000px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+    #fontwarm { position: fixed; left: -10000px; top: 0; }
+  </style>
+</head>
+<body class="bg-[#070a12]">
+  <header id="chrome-top" class="flex items-center justify-between gap-4 px-5 h-12 border-b border-slate-800 bg-[#0b0f19]">
+    <div class="flex items-center gap-3 font-mono text-[11px] tracking-[0.14em] uppercase text-slate-300">
+      <span class="w-6 h-6 grid place-items-center rounded-md bg-amber-400 text-slate-950 font-bold">%</span>
+      <span>Fake Randomness Studio</span><span class="text-slate-500">/ EP 03</span>
+    </div>
+    <div class="flex items-center gap-2 font-mono text-[10px] text-slate-400">
+      <button id="btn-z1" class="px-2 py-1 rounded border border-slate-700 hover:border-amber-400">07 PRD</button>
+      <button id="btn-z2" class="px-2 py-1 rounded border border-slate-700 hover:border-amber-400">08 PITY</button>
+      <button id="btn-z3" class="px-2 py-1 rounded border border-slate-700 hover:border-amber-400">09 BAG</button>
+      <button id="btn-reel" class="px-2 py-1 rounded border border-slate-700 hover:border-amber-400">0 REEL</button>
+      <button id="btn-view" class="px-2 py-1 rounded border border-slate-700 hover:border-amber-400">V 16:9</button>
+      <button id="btn-clean" class="px-2 py-1 rounded border border-slate-700 hover:border-amber-400">H CLEAN</button>
+    </div>
+  </header>
+  <main id="wrap"><div id="stage"><canvas id="cv"></canvas></div></main>
+  <footer id="chrome-bot" class="flex items-center gap-4 px-5 h-9 border-t border-slate-800 bg-[#0b0f19] font-mono text-[10px] text-slate-500">
+    <span><span class="kbd">H</span> clean</span><span><span class="kbd">V</span> 16:9 / 9:16</span>
+    <span><span class="kbd">7</span><span class="kbd">8</span><span class="kbd">9</span> director zone</span><span><span class="kbd">0</span> full reel</span>
+    <span><span class="kbd">P</span> director on/off</span><span><span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> toggle mechanic</span>
+    <span><span class="kbd">4</span> debug</span><span><span class="kbd">S</span>/<span class="kbd">Shift</span> slow-mo</span><span><span class="kbd">R</span> reset</span>
+  </footer>
+  <button id="restore-ui-btn" type="button" title="Show Studio Controls (H)" class="hidden fixed top-3 right-3 z-40 items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/85 border border-slate-700 text-[10px] font-mono text-slate-300"><span>STUDIO UI</span><span class="kbd">H</span></button>
+
+  <!-- HUD state contract read by the recorder (one ON/OFF label per mechanic) -->
+  <div id="hud-contract" aria-hidden="true">
+    <span id="hud-prd-val" data-hud-state>OFF</span><span id="hud-pity-val" data-hud-state>OFF</span><span id="hud-bag-val" data-hud-state>OFF</span>
+  </div>
+  <div id="fontwarm" aria-hidden="true">
+    <span style="font:400 12px Inter">a</span><span style="font:600 12px Inter">a</span><span style="font:700 12px Inter">a</span><span style="font:800 12px Inter">a</span>
+    <span style="font:400 12px 'JetBrains Mono'">a</span><span style="font:600 12px 'JetBrains Mono'">a</span><span style="font:700 12px 'JetBrains Mono'">a</span>
+  </div>
+
+  <script>
+    /**
+     * Episode 3: True randomness feels rigged, so games fake it.
+     * Zone 01  Pseudo-random distribution (25% crit)
+     * Zone 02  Pity timer (2% legendary drop, soft pity from 35 dry chests, guaranteed on chest 50)
+     * Zone 03  Shuffle bag (1 in 5 spawns is an elite)
+     * Every take is seeded, so each recording is identical. Director Mode: fail take -> 1s pause -> success take.
+     */
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      ['Inter', '"JetBrains Mono"'].forEach((f) => [400, 600, 700, 800].forEach((w) => { try { document.fonts.load(`${w} 20px ${f}`); } catch (e) {} }));
+
+      // ------------------------------------------------------------ deterministic simulations
+      function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+      const rollsFrom = (seed, n) => { const r = mulberry32(seed); return Array.from({ length: n }, () => r()); };
+      const PRD_C = 0.0847440918;            // PRD constant whose long-run crit rate is exactly 25%
+      const BASE_DROP = 0.02, SOFT_PITY = 35, SOFT_STEP = 0.05, HARD_PITY = 50;
+      const pityChance = (dry) => dry >= HARD_PITY - 1 ? 1 : dry >= SOFT_PITY ? BASE_DROP + SOFT_STEP * (dry - SOFT_PITY + 1) : BASE_DROP;
+
+      function runStats(hits) {
+        let best = { len: 0, s: 0 }, dry = { len: 0, s: 0 }, c = 0, d = 0;
+        hits.forEach((h, i) => {
+          if (h) { c++; d = 0; if (c > best.len) best = { len: c, s: i - c + 1 }; }
+          else { d++; c = 0; if (d > dry.len) dry = { len: d, s: i - d + 1 }; }
+        });
+        return { count: hits.filter(Boolean).length, run: best, dry };
+      }
+      function seq(hits, chance) { return { hits, chance, stats: runStats(hits) }; }
+
+      // Zone 01: same 20 dice rolls, two rules
+      const r1 = rollsFrom(118293, 20);
+      const z1off = seq(r1.map((x) => x < 0.25), r1.map(() => 0.25));
+      const z1on = (() => { let n = 0; const h = [], c = []; r1.forEach((x) => { const p = (n + 1) * PRD_C; c.push(p); if (x < p) { h.push(true); n = 0; } else { h.push(false); n++; } }); return seq(h, c); })();
+
+      // Zone 02: the same unlucky 150 rolls, with and without a pity timer
+      const r2 = rollsFrom(25, 150);
+      const z2off = seq(r2.map((x) => x < BASE_DROP), r2.map(() => BASE_DROP));
+      const z2on = (() => { let d = 0; const h = [], c = []; r2.forEach((x) => { const p = pityChance(d); c.push(p); if (x < p) { h.push(true); d = 0; } else { h.push(false); d++; } }); return seq(h, c); })();
+
+      // Zone 03: 20 spawns, 1 in 5 elite. True random vs two shuffled bags of 10 (2 elites + 8 grunts)
+      const r3 = rollsFrom(710, 20);
+      const z3off = seq(r3.map((x) => x < 0.2), r3.map(() => 0.2));
+      const z3on = (() => {
+        const rr = mulberry32(710 * 7 + 1), bag = [];
+        for (let b = 0; b < 2; b++) { const a = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0]; for (let i = 9; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } bag.push(...a); }
+        const c = bag.map((_, i) => { const s = i - (i % 10); const left = bag.slice(i, s + 10); return left.filter(Boolean).length / left.length; });
+        return seq(bag.map(Boolean), c);
+      })();
+
+      const ZONES = [
+        { id: 'prd', hud: 'hud-prd-val', pill: 'PRD', kicker: 'ZONE 01 · CRITICAL HITS', title: '25% crit chance', unit: 'SWING', n: 20,
+          off: z1off, on: z1on, step: 0.23, lead: 0.35, take: 6.4, accent: '#fbbf24', hitLabel: 'CRIT', missLabel: 'HIT',
+          ruleOff: ['TRUE RANDOM', 'Every swing rolls a flat 25%.'], ruleOn: ['PSEUDO-RANDOM', 'Starts at 8.5%. +8.5% per miss. Resets on a crit.'],
+          bannerOff: 'TRUE RANDOM · 4 CRITS, THEN 13 MISSES', bannerOn: 'PRD ON · SAME 25%, NO STREAKS',
+          stats: (s) => [['CRITS', `${s.count} / 20 · ${Math.round(s.count / 20 * 100)}%`], ['MOST IN A ROW', `${s.run.len}`], ['LONGEST DRY', `${s.dry.len} swings`]] },
+        { id: 'pity', hud: 'hud-pity-val', pill: 'PITY TIMER', kicker: 'ZONE 02 · LOOT DROPS', title: '2% legendary drop', unit: 'CHEST', n: 150,
+          off: z2off, on: z2on, step: 4.2 / 150, lead: 0.3, take: 6.2, accent: '#fbbf24', hitLabel: '', missLabel: '',
+          ruleOff: ['TRUE RANDOM', 'Every chest rolls a flat 2%.'], ruleOn: ['PITY TIMER', '+5% per chest after 35 dry. Chest 50 is guaranteed.'],
+          bannerOff: 'TRUE 2% · 150 CHESTS, ZERO LEGENDARIES', bannerOn: 'PITY TIMER ON · NEVER MORE THAN 50',
+          stats: (s, k) => [['CHESTS OPENED', `${k}`], ['LEGENDARIES', `${s.count}`], ['LONGEST DRY', `${s.dry.len} chests`]] },
+        { id: 'bag', hud: 'hud-bag-val', pill: 'SHUFFLE BAG', kicker: 'ZONE 03 · ENEMY SPAWNS', title: '1 in 5 spawns is an elite', unit: 'SPAWN', n: 20,
+          off: z3off, on: z3on, step: 0.23, lead: 0.35, take: 6.4, accent: '#a78bfa', hitLabel: 'ELITE', missLabel: 'GRUNT',
+          ruleOff: ['TRUE RANDOM', 'Every spawn rolls a fresh 20%.'], ruleOn: ['SHUFFLE BAG', '10 tokens, 2 elites. Draw without replacing. Refill.'],
+          bannerOff: 'TRUE RANDOM · 3 ELITES IN A ROW', bannerOn: 'SHUFFLE BAG ON · 2 ELITES PER 10',
+          stats: (s) => [['ELITES', `${s.count} / 20 · ${Math.round(s.count / 20 * 100)}%`], ['MOST IN A ROW', `${s.run.len}`], ['LONGEST GAP', `${s.dry.len} spawns`]] },
+      ];
+
+      // ------------------------------------------------------------ state
+      const state = { zone: 0, director: false, reel: false, phase: 'fail', t: 0, last: 0, clean: false, short: false,
+        debug: false, slow: false, shift: false, mech: [false, false, false], manualT: 0 };
+      const PAUSE = 1.0, REST = 0.45;
+
+      // ------------------------------------------------------------ canvas & layout
+      const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage'), wrap = $('wrap');
+      let geo = { w: 0, h: 0, short: null, dpr: 1 };
+      function fit() {
+        const r = wrap.getBoundingClientRect();
+        const pad = state.clean ? 0 : 28;
+        const aw = Math.max(50, r.width - pad), ah = Math.max(50, r.height - pad);
+        const asp = state.short ? 9 / 16 : 16 / 9;
+        let w = aw, h = aw / asp; if (h > ah) { h = ah; w = ah * asp; }
+        w = Math.floor(w); h = Math.floor(h);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (w !== geo.w || h !== geo.h || state.short !== geo.short || dpr !== geo.dpr) {
+          stage.style.width = w + 'px'; stage.style.height = h + 'px';
+          cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+          geo = { w, h, short: state.short, dpr };
+        }
+      }
+      const L = () => state.short ? {
+        W: 1080, H: 1920, hudY: 40, bannerY: 150, kickerY: 250, titleY: 330, titleSize: 62,
+        rule: { x: 80, y: 372, w: 920, h: 104 }, viz: { x: 80, y: 520, w: 920, h: 600 },
+        stats: { x: 80, y: 1150, w: 920, h: 124 }, tele: { x: 40, y: 1752, w: 1000, h: 128 },
+      } : {
+        W: 1920, H: 1080, hudY: 26, bannerY: 92, kickerY: 168, titleY: 238, titleSize: 68,
+        rule: { x: 1120, y: 150, w: 680, h: 104 }, viz: { x: 120, y: 290, w: 1680, h: 560 },
+        stats: { x: 120, y: 874, w: 1680, h: 92 }, tele: { x: 28, y: 990, w: 1864, h: 66 },
+      };
+
+      // ------------------------------------------------------------ drawing helpers
+      const C = { bg: '#0b0f19', panel: '#0f1626', panel2: '#131c2f', line: '#1f2b40', text: '#e2e8f0', mute: '#94a3b8', quiet: '#64748b',
+        red: '#f43f5e', green: '#10b981', gold: '#fbbf24', violet: '#a78bfa', cyan: '#22d3ee' };
+      const MONO = '"JetBrains Mono", ui-monospace, monospace', SANS = 'Inter, system-ui, sans-serif';
+      function rr(x, y, w, h, r, fill, stroke, lw = 1) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke(); } }
+      function txt(s, x, y, font, color, align = 'left', base = 'alphabetic', ls = 0) { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base; ctx.letterSpacing = ls + 'px'; ctx.fillText(s, x, y); ctx.letterSpacing = '0px'; }
+      const tw = (s, font, ls = 0) => { ctx.font = font; ctx.letterSpacing = ls + 'px'; const w = ctx.measureText(s).width; ctx.letterSpacing = '0px'; return w; };
+      const pct = (p) => p >= 0.9995 ? '100%' : (p * 100).toFixed(1) + '%';
+      const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+      function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; }
+      function star(cx, cy, r, color) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * 0.45 : r; ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); } ctx.closePath(); ctx.fillStyle = color; ctx.fill(); }
+
+      // ------------------------------------------------------------ view model
+      function view() {
+        const z = ZONES[state.zone];
+        if (state.director) {
+          if (state.phase === 'fail') return { z, on: false, t: state.t, dim: 1, banner: true };
+          if (state.phase === 'pause') return { z, on: false, t: 1e9, dim: 0.45, banner: false };
+          if (state.phase === 'pass') return { z, on: true, t: state.t, dim: 1, banner: true };
+          return { z, on: true, t: 1e9, dim: 1, banner: true };
+        }
+        return { z, on: state.mech[state.zone], t: state.manualT, dim: 1, banner: true };
+      }
+      const revealed = (z, t) => Math.max(0, Math.min(z.n, Math.floor((t - z.lead) / z.step) + 1));
+      const revealAge = (z, t, i) => t - (z.lead + i * z.step);
+      const done = (z, t) => t >= z.lead + z.n * z.step + 0.15;
+
+      // ------------------------------------------------------------ frame
+      function draw() {
+        fit();
+        const lay = L(), s = (geo.w * geo.dpr) / lay.W;
+        ctx.setTransform(s, 0, 0, s, 0, 0);
+        const v = view(), z = v.z, d = v.on ? z.on : z.off, k = revealed(z, v.t);
+        const part = seq(d.hits.slice(0, k), d.chance.slice(0, k)).stats;
+
+        // background
+        const g = ctx.createRadialGradient(lay.W * 0.5, lay.H * 0.42, 50, lay.W * 0.5, lay.H * 0.5, lay.W * 0.9);
+        g.addColorStop(0, '#111a2c'); g.addColorStop(1, '#0b0f19');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, lay.W, lay.H);
+        ctx.strokeStyle = 'rgba(51,65,85,0.18)'; ctx.lineWidth = 1;
+        for (let x = 0; x <= lay.W; x += 60) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, lay.H); ctx.stroke(); }
+        for (let y = 0; y <= lay.H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(lay.W, y + 0.5); ctx.stroke(); }
+        rr(10, 10, lay.W - 20, lay.H - 20, 18, null, 'rgba(45,212,191,0.22)', 2);
+
+        drawHud(lay, v);
+        if (v.banner) drawBanner(lay, v);
+        ctx.globalAlpha = v.dim;
+        drawHeader(lay, v);
+        const box = lay.viz;
+        if (z.id === 'prd') drawStrip(box, v, d, k, { meterH: 150 });
+        else if (z.id === 'pity') drawChests(box, v, d, k);
+        else drawBag(box, v, d, k);
+        drawStats(lay, v, d, k, part);
+        ctx.globalAlpha = 1;
+        drawTele(lay, v, d, k);
+        if (state.debug) { ctx.strokeStyle = '#f59e0b'; ctx.setLineDash([8, 6]); [lay.viz, lay.stats, lay.rule, lay.tele].forEach((b) => ctx.strokeRect(b.x, b.y, b.w, b.h)); ctx.setLineDash([]); }
+      }
+
+      function drawHud(lay, v) {
+        let x = state.short ? 40 : 34; const y = lay.hudY, h = state.short ? 40 : 34, f = `700 ${state.short ? 17 : 14}px ${MONO}`;
+        ZONES.forEach((z, i) => {
+          const on = i === state.zone ? v.on : false, cur = i === state.zone;
+          const label = `${z.pill} ${on ? 'ON' : 'OFF'}`, w = tw(label, f, 1) + 44;
+          rr(x, y, w, h, h / 2, on ? 'rgba(16,185,129,0.14)' : 'rgba(15,23,42,0.85)', on ? 'rgba(16,185,129,0.7)' : cur ? 'rgba(244,63,94,0.55)' : '#1e293b', 1.5);
+          ctx.beginPath(); ctx.arc(x + 17, y + h / 2, 5, 0, 7); ctx.fillStyle = on ? C.green : cur ? C.red : '#334155'; ctx.fill();
+          txt(label, x + 30, y + h / 2 + 1, f, on ? '#6ee7b7' : cur ? '#fda4af' : '#475569', 'left', 'middle', 1);
+          x += w + 10;
+        });
+        const f2 = `700 ${state.short ? 17 : 14}px ${MONO}`, sp = (state.slow || state.shift) ? '0.25x' : '1.00x';
+        let rx = lay.W - (state.short ? 40 : 34);
+        const w2 = tw(sp, f2) + 40; rx -= w2; rr(rx, y, w2, h, h / 2, 'rgba(15,23,42,0.85)', '#334155', 1.5);
+        ctx.beginPath(); ctx.arc(rx + 16, y + h / 2, 4, 0, 7); ctx.fillStyle = '#cbd5e1'; ctx.fill();
+        txt(sp, rx + 27, y + h / 2 + 1, f2, '#cbd5e1', 'left', 'middle');
+        if (state.director) {
+          const lab = state.reel ? 'DIRECTOR · REEL' : 'DIRECTOR', w3 = tw(lab, f2, 1) + 40; rx -= w3 + 10;
+          rr(rx, y, w3, h, h / 2, 'rgba(6,78,59,0.85)', 'rgba(52,211,153,0.6)', 1.5);
+          ctx.beginPath(); ctx.arc(rx + 16, y + h / 2, 4, 0, 7); ctx.fillStyle = '#34d399'; ctx.fill();
+          txt(lab, rx + 27, y + h / 2 + 1, f2, '#6ee7b7', 'left', 'middle', 1);
+        }
+      }
+
+      function drawBanner(lay, v) {
+        const text = v.on ? v.z.bannerOn : v.z.bannerOff, f = `700 ${state.short ? 26 : 22}px ${MONO}`;
+        const w = Math.min(lay.W - 80, tw(text, f, 2) + 64), h = state.short ? 64 : 52, x = (lay.W - w) / 2, y = lay.bannerY - h / 2;
+        rr(x, y, w, h, h / 2, v.on ? 'rgba(6,78,59,0.88)' : 'rgba(76,5,25,0.88)', v.on ? 'rgba(52,211,153,0.75)' : 'rgba(251,113,133,0.75)', 2);
+        txt(text, lay.W / 2, lay.bannerY + 1, f, v.on ? '#a7f3d0' : '#fecdd3', 'center', 'middle', 2);
+      }
+
+      function drawHeader(lay, v) {
+        const z = v.z, x = state.short ? 80 : 120;
+        txt(z.kicker, x, lay.kickerY, `700 ${state.short ? 22 : 18}px ${MONO}`, C.cyan, 'left', 'alphabetic', 4);
+        txt(z.title, x, lay.titleY, `800 ${lay.titleSize}px ${SANS}`, C.text, 'left', 'alphabetic', -2);
+        const r = lay.rule, rule = v.on ? z.ruleOn : z.ruleOff, col = v.on ? C.green : C.red;
+        rr(r.x, r.y, r.w, r.h, 14, v.on ? 'rgba(6,78,59,0.35)' : 'rgba(76,5,25,0.35)', hexA(col, 0.55), 1.5);
+        rr(r.x, r.y, 6, r.h, 3, col);
+        txt('RULE · ' + rule[0], r.x + 28, r.y + 38, `700 ${state.short ? 20 : 17}px ${MONO}`, col, 'left', 'alphabetic', 3);
+        txt(rule[1], r.x + 28, r.y + 76, `600 ${state.short ? 27 : 23}px ${SANS}`, C.text);
+      }
+
+      function drawMeter(b, v, d, k, label) {
+        const z = v.z, cur = k === 0 ? d.chance[0] : d.chance[Math.min(k, z.n) - 1];
+        const nextIdx = Math.min(k, z.n - 1), nowP = done(z, v.t) ? d.chance[z.n - 1] : (k < z.n ? d.chance[nextIdx] : cur);
+        const p = nowP, col = v.on ? C.green : C.red;
+        txt(`${label} THIS ${z.unit}`, b.x, b.y + 24, `700 ${state.short ? 19 : 16}px ${MONO}`, C.mute, 'left', 'alphabetic', 3);
+        txt(pct(p), b.x + b.w, b.y + 54, `800 ${state.short ? 58 : 54}px ${MONO}`, z.accent, 'right', 'alphabetic', -2);
+        const by = b.y + 76, bh = 26, bw = b.w;
+        rr(b.x, by, bw, bh, 8, '#0b1220', '#1e293b', 1.5);
+        rr(b.x, by, Math.max(10, bw * p), bh, 8, hexA(z.accent, 0.85));
+        const avg = z.id === 'prd' ? 0.25 : z.id === 'pity' ? 0.02 : 0.2, ax = b.x + bw * avg;
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(ax, by - 6); ctx.lineTo(ax, by + bh + 6); ctx.stroke(); ctx.setLineDash([]);
+        txt(`BASE ${Math.round(avg * 100)}%`, ax + 8, by + bh + 26, `600 ${state.short ? 16 : 14}px ${MONO}`, C.mute);
+        txt(v.on ? 'CHANCE ADAPTS' : 'CHANCE NEVER CHANGES', b.x + bw, by + bh + 26, `700 ${state.short ? 16 : 14}px ${MONO}`, col, 'right', 'alphabetic', 2);
+      }
+
+      function slotGrid(b, n, cols, gapX, rowGap, maxH) {
+        const rows = Math.ceil(n / cols), w = (b.w - gapX * (cols - 1)) / cols, h = Math.min(maxH, (b.h - rowGap * rows) / rows);
+        const totalH = rows * h + (rows - 1) * rowGap, y0 = b.y + Math.max(0, (b.h - totalH - rowGap * 0.6) / 2);
+        return (i) => ({ x: b.x + (i % cols) * (w + gapX), y: y0 + Math.floor(i / cols) * (h + rowGap), w, h, row: Math.floor(i / cols) });
+      }
+
+      function drawSlots(b, v, d, k, opt) {
+        const z = v.z, cols = 10, at = slotGrid(b, z.n, cols, state.short ? 10 : 16, state.short ? 54 : 50, state.short ? 120 : 126);
+        for (let i = 0; i < z.n; i++) {
+          const c = at(i), shown = i < k;
+          if (!shown) { rr(c.x, c.y, c.w, c.h, 12, 'rgba(15,23,42,0.55)', '#1e293b', 1.5); txt(String(i + 1), c.x + c.w / 2, c.y + c.h / 2, `600 ${state.short ? 18 : 18}px ${MONO}`, '#334155', 'center', 'middle'); continue; }
+          const age = revealAge(z, v.t, i), pop = 1 + 0.16 * (1 - ease(age / 0.18)), hit = d.hits[i];
+          const cx = c.x + c.w / 2, cy = c.y + c.h / 2, w = c.w * pop, h = c.h * pop;
+          if (hit) { ctx.shadowColor = hexA(z.accent, 0.6); ctx.shadowBlur = 24; }
+          rr(cx - w / 2, cy - h / 2, w, h, 12, hit ? hexA(z.accent, 0.92) : '#1e293b', hit ? z.accent : '#334155', 1.5);
+          ctx.shadowBlur = 0;
+          txt(hit ? z.hitLabel : z.missLabel, cx, cy - (state.short ? 4 : 6), `800 ${state.short ? (z.id === 'bag' ? 17 : 21) : 24}px ${MONO}`, hit ? '#0b0f19' : '#94a3b8', 'center', 'middle', state.short ? 0 : 1);
+          txt(String(i + 1), cx, cy + (state.short ? 30 : 34), `600 ${state.short ? 14 : 15}px ${MONO}`, hit ? 'rgba(11,15,25,0.7)' : '#475569', 'center', 'middle');
+        }
+        if (!done(z, v.t)) return;
+        const st = d.stats, marks = [];
+        if (!v.on) { marks.push([st.run, C.red, `${st.run.len} IN A ROW`]); marks.push([st.dry, C.red, `${st.dry.len} ${z.unit}S, NO ${z.hitLabel}`]); }
+        else marks.push([st.dry, C.green, `LONGEST GAP: ${st.dry.len}`]);
+        marks.forEach(([run, col, label]) => {
+          let first = true;
+          for (let r = 0; r < 2; r++) {
+            const idx = []; for (let i = run.s; i < run.s + run.len; i++) if (Math.floor(i / cols) === r) idx.push(i);
+            if (!idx.length) continue;
+            const a = at(idx[0]), e = at(idx[idx.length - 1]);
+            rr(a.x - 6, a.y - 6, e.x + e.w - a.x + 12, a.h + 12, 15, null, col, 3);
+            if (first) { txt(label, a.x - 2, a.y + a.h + (state.short ? 36 : 36), `800 ${state.short ? 19 : 19}px ${MONO}`, col, 'left', 'alphabetic', 1); first = false; }
+          }
+        });
+        if (opt && opt.bagRows && v.on) for (let r = 0; r < 2; r++) { const a = at(r * 10 + 9); txt(`BAG ${r + 1}`, a.x + a.w, a.y + a.h + 36, `700 ${state.short ? 16 : 16}px ${MONO}`, C.violet, 'right', 'alphabetic', 2); }
+      }
+
+      function drawStrip(box, v, d, k, o) {
+        drawMeter({ x: box.x, y: box.y, w: box.w }, v, d, k, 'CHANCE');
+        drawSlots({ x: box.x, y: box.y + o.meterH, w: box.w, h: box.h - o.meterH }, v, d, k);
+      }
+
+      function drawChests(box, v, d, k) {
+        const z = v.z;
+        drawMeter({ x: box.x, y: box.y, w: box.w }, v, d, k, 'DROP CHANCE');
+        const cols = state.short ? 15 : 25, rows = 150 / cols, gx = state.short ? 6 : 8;
+        const gy0 = box.y + 150, gh = box.h - 150 - 130, cw = (box.w - gx * (cols - 1)) / cols, ch = Math.min(state.short ? 26 : 36, (gh - gx * (rows - 1)) / rows);
+        for (let i = 0; i < 150; i++) {
+          const x = box.x + (i % cols) * (cw + gx), y = gy0 + Math.floor(i / cols) * (ch + gx);
+          if (i >= k) { rr(x, y, cw, ch, 6, 'rgba(15,23,42,0.55)', '#1e293b', 1); continue; }
+          if (d.hits[i]) {
+            const age = revealAge(z, v.t, i), glow = 0.6 + 0.4 * (1 - ease(age / 0.6));
+            ctx.shadowColor = hexA(C.gold, glow); ctx.shadowBlur = 30; rr(x - 3, y - 3, cw + 6, ch + 6, 7, C.gold); ctx.shadowBlur = 0;
+            star(x + cw / 2, y + ch / 2, Math.min(cw, ch) * 0.36, '#0b0f19');
+          } else rr(x, y, cw, ch, 6, v.on && d.chance[i] > BASE_DROP ? 'rgba(16,185,129,0.28)' : '#273449', null);
+        }
+        if (v.on && done(z, v.t)) {
+          const idx = d.hits.map((h, i) => h ? i + 1 : 0).filter(Boolean);
+          txt(`SAME ROLLS · LEGENDARY ON CHEST ${idx.join(', ')}`, box.x, gy0 + rows * (ch + gx) + 28, `700 ${state.short ? 18 : 17}px ${MONO}`, C.green, 'left', 'alphabetic', 1);
+        } else if (!v.on && done(z, v.t)) {
+          txt(`ODDS OF A RUN THIS DRY: 0.98^150 ≈ 4.8% · ABOUT 1 PLAYER IN 21`, box.x, gy0 + rows * (ch + gx) + 28, `700 ${state.short ? 17 : 17}px ${MONO}`, C.red, 'left', 'alphabetic', 1);
+        }
+        // dry-streak bar
+        const by = box.y + box.h - 40, bw = box.w, bh = 24, maxN = 150;
+        let dry = 0; for (let i = 0; i < k; i++) dry = d.hits[i] ? 0 : dry + 1;
+        txt('CHESTS SINCE LAST LEGENDARY', box.x, by - 14, `700 ${state.short ? 17 : 15}px ${MONO}`, C.mute, 'left', 'alphabetic', 2);
+        txt(String(dry), box.x + bw, by - 12, `800 ${state.short ? 30 : 28}px ${MONO}`, dry >= HARD_PITY ? C.red : C.text, 'right');
+        rr(box.x, by, bw, bh, 7, '#0b1220', '#1e293b', 1.5);
+        const fx = bw * Math.min(1, dry / maxN);
+        if (fx > 0) rr(box.x, by, Math.max(8, fx), bh, 7, dry >= HARD_PITY ? hexA(C.red, 0.85) : hexA(C.cyan, 0.75));
+        [[SOFT_PITY, 'SOFT PITY 35'], [HARD_PITY, 'GUARANTEED 50']].forEach(([n, lab], j) => {
+          const x = box.x + bw * n / maxN; ctx.strokeStyle = v.on ? C.green : '#64748b'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+          ctx.beginPath(); ctx.moveTo(x, by - 4); ctx.lineTo(x, by + bh + 4); ctx.stroke(); ctx.setLineDash([]);
+          txt(lab, x + (j ? 6 : -6), by + bh + 24, `700 ${state.short ? 14 : 14}px ${MONO}`, v.on ? C.green : '#64748b', j ? 'left' : 'right', 'alphabetic', 1);
+        });
+      }
+
+      function drawBag(box, v, d, k) {
+        const z = v.z;
+        drawMeter({ x: box.x, y: box.y, w: box.w }, v, d, k, 'ELITE CHANCE');
+        const top = box.y + 150;
+        const bag = state.short ? { x: box.x, y: top, w: box.w, h: 140 } : { x: box.x, y: top, w: 380, h: box.h - 150 };
+        const strip = state.short ? { x: box.x, y: top + 160, w: box.w, h: box.h - 310 } : { x: box.x + 420, y: top, w: box.w - 420, h: box.h - 150 };
+        rr(bag.x, bag.y, bag.w, bag.h, 16, 'rgba(15,22,38,0.9)', v.on ? 'rgba(167,139,250,0.55)' : '#1f2b40', 1.5);
+        if (!v.on) {
+          const cx = state.short ? bag.x + 90 : bag.x + bag.w / 2, cy = state.short ? bag.y + bag.h / 2 : bag.y + 140, s = state.short ? 74 : 110;
+          rr(cx - s / 2, cy - s / 2, s, s, 18, '#1e293b', '#475569', 2);
+          [[-1, -1], [1, 1], [0, 0], [1, -1], [-1, 1]].forEach(([a, bb]) => { ctx.beginPath(); ctx.arc(cx + a * s * 0.25, cy + bb * s * 0.25, s * 0.07, 0, 7); ctx.fillStyle = '#cbd5e1'; ctx.fill(); });
+          const tx = state.short ? bag.x + 170 : bag.x + bag.w / 2, al = state.short ? 'left' : 'center';
+          txt('NO BAG', tx, state.short ? bag.y + 58 : bag.y + 250, `800 ${state.short ? 26 : 26}px ${MONO}`, C.red, al, 'alphabetic', 3);
+          txt('Each spawn is a fresh roll.', tx, state.short ? bag.y + 98 : bag.y + 290, `600 ${state.short ? 24 : 21}px ${SANS}`, C.mute, al);
+          if (!state.short) txt('Nothing remembers the last one.', tx, bag.y + 320, `600 21px ${SANS}`, C.mute, al);
+        } else {
+          const b = Math.min(1, Math.floor(Math.min(k, 19) / 10)), drawnInBag = Math.min(10, k - b * 10), left = 10 - drawnInBag;
+          const toks = d.hits.slice(b * 10, b * 10 + 10);
+          txt(`BAG ${b + 1} OF 2`, bag.x + 24, bag.y + 38, `800 ${state.short ? 21 : 20}px ${MONO}`, C.violet, 'left', 'alphabetic', 2);
+          txt(`${left} LEFT`, bag.x + bag.w - 24, bag.y + 38, `700 ${state.short ? 20 : 18}px ${MONO}`, C.mute, 'right', 'alphabetic', 2);
+          const cols = state.short ? 10 : 5, rad = state.short ? 26 : 30, gx = state.short ? (bag.w - 48) / 10 : (bag.w - 48) / 5;
+          const y0 = state.short ? bag.y + 92 : bag.y + 120;
+          toks.forEach((elite, i) => {
+            const cx = bag.x + 24 + gx * (i % cols) + gx / 2, cy = y0 + Math.floor(i / cols) * 90, gone = i < drawnInBag;
+            ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 7);
+            if (gone) { ctx.setLineDash([5, 5]); ctx.strokeStyle = '#334155'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); }
+            else { ctx.fillStyle = elite ? C.violet : '#334155'; ctx.fill(); txt(elite ? 'E' : 'G', cx, cy + 1, `800 ${state.short ? 20 : 22}px ${MONO}`, elite ? '#0b0f19' : '#94a3b8', 'center', 'middle'); }
+          });
+          if (!state.short) txt('2 ELITES + 8 GRUNTS PER BAG', bag.x + 24, bag.y + bag.h - 28, `700 15px ${MONO}`, C.mute, 'left', 'alphabetic', 1);
+        }
+        drawSlots(strip, v, d, k, { bagRows: true });
+      }
+
+      function drawStats(lay, v, d, k, part) {
+        const b = lay.stats, z = v.z, fin = done(z, v.t), s = fin ? d.stats : part;
+        const items = z.stats(s, k), gap = state.short ? 14 : 20, w = (b.w - gap * 2) / 3;
+        items.forEach(([lab, val], i) => {
+          const x = b.x + i * (w + gap);
+          const bad = fin && !v.on && i > 0, good = fin && v.on && i > 0;
+          const col = bad ? C.red : good ? C.green : C.text;
+          rr(x, b.y, w, b.h, 14, 'rgba(15,22,38,0.92)', bad ? hexA(C.red, 0.5) : good ? hexA(C.green, 0.5) : '#1f2b40', 1.5);
+          txt(lab, x + 22, b.y + (state.short ? 40 : 34), `700 ${state.short ? 17 : 15}px ${MONO}`, C.mute, 'left', 'alphabetic', 2);
+          txt(val, x + 22, b.y + (state.short ? 96 : 76), `800 ${state.short ? 36 : 32}px ${MONO}`, col, 'left', 'alphabetic', -1);
+        });
+      }
+
+      function drawTele(lay, v, d, k) {
+        const b = lay.tele, z = v.z, f = `600 ${state.short ? 15 : 13}px ${MONO}`;
+        rr(b.x, b.y, b.w, b.h, 10, 'rgba(8,12,22,0.92)', '#1e293b', 1);
+        const lx = b.x + 18, ly = state.short ? b.y + 32 : b.y + 26;
+        const rule = (v.on ? z.ruleOn : z.ruleOff)[0];
+        const items = [['RULE', rule, v.on ? C.green : C.red], [z.unit, `${Math.min(k, z.n)} / ${z.n}`, C.cyan], ['NOW', pct(d.chance[Math.min(Math.max(k, 1), z.n) - 1]), z.accent]];
+        let x = lx;
+        items.forEach(([a, val, col]) => { txt(a + ':', x, ly, f, C.quiet, 'left', 'alphabetic', 1); const wa = tw(a + ':', f, 1) + 8; txt(val, x + wa, ly, `700 ${state.short ? 15 : 13}px ${MONO}`, col, 'left', 'alphabetic', 1); x += wa + tw(val, f, 1) + 34; });
+        // chance sparkline
+        const sx = state.short ? b.x + 18 : b.x + 860, sw = state.short ? b.w - 36 : b.w - 880, sy = state.short ? b.y + 48 : b.y + 10, sh = state.short ? b.h - 60 : b.h - 20;
+        rr(sx, sy, sw, sh, 6, '#0b1220', '#1e293b', 1);
+        txt('CHANCE / ' + z.unit, sx + 10, sy + 16, `600 ${state.short ? 12 : 11}px ${MONO}`, C.quiet, 'left', 'alphabetic', 1);
+        const bw = sw / z.n;
+        for (let i = 0; i < Math.min(k, z.n); i++) {
+          const p = d.chance[i], hh = Math.max(2, (sh - 6) * Math.min(1, z.id === 'pity' ? p / 1 : p / 0.6));
+          ctx.fillStyle = d.hits[i] ? z.accent : (v.on ? hexA(C.green, 0.55) : hexA(C.red, 0.55));
+          ctx.fillRect(sx + i * bw + bw * 0.15, sy + sh - 3 - hh, Math.max(1, bw * 0.7), hh);
+        }
+      }
+
+      // ------------------------------------------------------------ director
+      function syncHud() {
+        const v = view();
+        ZONES.forEach((z, i) => { $(z.hud).textContent = (i === state.zone && v.on) ? 'ON' : 'OFF'; });
+        document.body.classList.toggle('clean', state.clean);
+        $('restore-ui-btn').style.display = state.clean ? 'flex' : 'none';
+        $('btn-view').textContent = 'V ' + (state.short ? '9:16' : '16:9');
+      }
+      function setZone(i) { state.zone = i; state.director = true; state.reel = false; state.phase = 'fail'; state.t = 0; syncHud(); }
+      function startReel() { state.zone = 0; state.director = true; state.reel = true; state.phase = 'fail'; state.t = 0; syncHud(); }
+      function advance(dt) {
+        if (!state.director) {
+          const z = ZONES[state.zone]; state.manualT += dt; if (state.manualT > z.take + 0.8) state.manualT = 0; return;
+        }
+        const z = ZONES[state.zone]; state.t += dt;
+        const len = { fail: z.take, pause: PAUSE, pass: z.take, rest: REST }[state.phase];
+        if (state.t < len) return;
+        state.t -= len;
+        if (state.phase === 'fail') state.phase = 'pause';
+        else if (state.phase === 'pause') state.phase = 'pass';
+        else if (state.phase === 'pass') state.phase = 'rest';
+        else { state.phase = 'fail'; if (state.reel) state.zone = (state.zone + 1) % ZONES.length; }
+        syncHud();
+      }
+      function frame(now) {
+        const dt = state.last ? Math.min(0.05, (now - state.last) / 1000) : 0; state.last = now;
+        advance(dt * ((state.slow || state.shift) ? 0.25 : 1));
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { state.shift = true; return; }
+        if (e.repeat) return;
+        switch (e.code) {
+          case 'KeyH': state.clean = !state.clean; break;
+          case 'KeyV': state.short = !state.short; break;
+          case 'Digit7': setZone(0); break;
+          case 'Digit8': setZone(1); break;
+          case 'Digit9': setZone(2); break;
+          case 'Digit0': startReel(); break;
+          case 'KeyP': state.director = !state.director; state.reel = false; state.phase = 'fail'; state.t = 0; state.manualT = 0; break;
+          case 'Digit1': case 'Digit2': case 'Digit3': { const i = +e.code.slice(5) - 1; state.director = false; state.zone = i; state.mech[i] = !state.mech[i]; state.manualT = 0; break; }
+          case 'Digit4': state.debug = !state.debug; break;
+          case 'KeyS': state.slow = !state.slow; break;
+          case 'KeyR': state.t = 0; state.manualT = 0; if (state.director) state.phase = 'fail'; break;
+          default: return;
+        }
+        syncHud();
+      });
+      window.addEventListener('keyup', (e) => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.shift = false; });
+      const press = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+      $('btn-z1').onclick = () => press('Digit7'); $('btn-z2').onclick = () => press('Digit8'); $('btn-z3').onclick = () => press('Digit9');
+      $('btn-reel').onclick = () => press('Digit0'); $('btn-view').onclick = () => press('KeyV');
+      $('btn-clean').onclick = () => press('KeyH'); $('restore-ui-btn').onclick = () => press('KeyH');
+
+      syncHud();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

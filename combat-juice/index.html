@@ -1,0 +1,2005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Combat Juice Explainer Studio (Episode 4)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #0b0f19;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Main broadcast stage frame */
+    #stage-container {
+      position: relative;
+      background: #0b0f19;
+      border-radius: 14px;
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      box-shadow:
+        0 0 0 1px rgba(15, 23, 42, 0.9),
+        0 24px 60px -12px rgba(0, 0, 0, 0.85),
+        0 0 40px -15px rgba(34, 211, 238, 0.16);
+      overflow: hidden;
+      flex-shrink: 0;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    #stage-container.slow-mo-active {
+      border-color: rgba(245, 158, 11, 0.7);
+      box-shadow:
+        0 0 0 1px rgba(245, 158, 11, 0.24),
+        0 24px 60px -12px rgba(0, 0, 0, 0.85),
+        0 0 48px -10px rgba(245, 158, 11, 0.28);
+    }
+
+    #stage-container.director-active {
+      border-color: rgba(16, 185, 129, 0.58);
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Custom subtle scrollbar */
+    .studio-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .studio-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .studio-scroll::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 999px;
+    }
+
+    /* Keycap badge */
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 19px;
+      padding: 0 5px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: #161f33;
+      border: 1px solid #334155;
+      border-bottom-width: 2px;
+      border-radius: 4px;
+    }
+
+    #slowmo-vignette {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 58%, rgba(245, 158, 11, 0.16) 100%);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    #stage-container.slow-mo-active #slowmo-vignette {
+      opacity: 1;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    .pulse-dot {
+      animation: pulseDot 1.3s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col md:flex-row w-screen h-screen overflow-hidden bg-[#0b0f19] text-slate-200">
+
+  <!-- MAIN STAGE AREA (Left/Center: ResizeObserver computes largest fitting 16:9 or 9:16 frame) -->
+  <main id="stage-area" class="relative flex-1 min-w-0 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-hidden bg-[#070a12]">
+
+    <!-- Restore UI button shown only in Clean Recording Mode -->
+    <button
+      id="restore-ui-btn"
+      type="button"
+      title="Show Studio Controls (H)"
+      class="hidden fixed top-3 right-3 z-40 items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300 backdrop-blur transition"
+    >
+      <span>STUDIO UI</span>
+      <span class="kbd">H</span>
+    </button>
+
+    <!-- BROADCAST RECORDING FRAME -->
+    <div id="stage-container">
+      <canvas id="game-canvas"></canvas>
+      <div id="slowmo-vignette"></div>
+
+      <!-- IN-STAGE COMPACT HUD PILLS (Captured cleanly in OBS) -->
+      <div class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5 z-20">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div id="hud-hitstop" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-cyan-400/45 backdrop-blur text-[10px] font-mono font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+            <span class="text-cyan-300">HITSTOP</span>
+            <span id="hud-hitstop-val" class="text-slate-200">55ms</span>
+          </div>
+          <div id="hud-shake" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-amber-400/45 backdrop-blur text-[10px] font-mono font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            <span class="text-amber-300">SHAKE+FLASH</span>
+            <span id="hud-shake-val" class="text-slate-200">ON</span>
+          </div>
+          <div id="hud-anticipation" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-purple-400/45 backdrop-blur text-[10px] font-mono font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+            <span class="text-purple-300">SMEAR+KB</span>
+            <span id="hud-anticipation-val" class="text-slate-200">ON</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <div id="hud-director" class="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/85 border border-emerald-400/55 backdrop-blur text-[10px] font-mono font-bold text-emerald-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>
+            <span>DIRECTOR</span>
+          </div>
+          <div id="hud-speed" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-slate-700 backdrop-blur text-[10px] font-mono font-semibold text-slate-300">
+            <span id="hud-speed-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+            <span id="hud-speed-val">1.00x</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TOUCH CONTROLS (Mobile / Tablet) -->
+      <div id="touch-controls" class="hidden absolute bottom-[84px] left-3 right-3 z-30 flex items-center justify-between pointer-events-none">
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <button id="btn-touch-left" type="button" class="w-11 h-11 rounded-xl bg-slate-900/80 border border-slate-700 active:bg-cyan-500/30 text-slate-200 flex items-center justify-center backdrop-blur">◀</button>
+          <button id="btn-touch-right" type="button" class="w-11 h-11 rounded-xl bg-slate-900/80 border border-slate-700 active:bg-cyan-500/30 text-slate-200 flex items-center justify-center backdrop-blur">▶</button>
+        </div>
+        <button id="btn-touch-slash" type="button" class="pointer-events-auto px-4 h-11 rounded-xl bg-cyan-500/25 border border-cyan-400/60 active:bg-cyan-400/40 text-cyan-200 font-mono text-xs font-bold backdrop-blur">
+          SLASH
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- RIGHT-HAND COLLAPSIBLE CONTROL SIDEBAR (Hidden cleanly in Clean Recording Mode [H]) -->
+  <aside id="studio-sidebar" class="w-full md:w-[292px] max-h-[42vh] md:max-h-full bg-[#111827] border-t md:border-t-0 md:border-l border-slate-800 flex flex-col shrink-0 z-30">
+    <!-- Header -->
+    <div class="px-3.5 py-3 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>
+        <div>
+          <h1 class="text-xs font-mono font-bold tracking-wider uppercase text-slate-100">Combat Juice</h1>
+          <p class="text-[10px] text-slate-400">Episode 4 • Impact &amp; Weight</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-sound" type="button" title="Toggle Sound FX" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
+          <svg id="icon-sound-on" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/></svg>
+          <svg id="icon-sound-off" class="w-3.5 h-3.5 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/></svg>
+        </button>
+        <button id="btn-hide-ui" type="button" title="Clean Recording Mode (H)" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono text-slate-200 flex items-center gap-1 transition">
+          <span>CLEAN</span>
+          <span class="kbd">H</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable Controls -->
+    <div class="flex-1 overflow-y-auto studio-scroll p-3.5 space-y-3.5">
+
+      <!-- STAGE FORMAT & SPEED -->
+      <section class="space-y-1.5">
+        <div class="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-400">Stage &amp; Speed</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-viewport" type="button" class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs transition">
+            <span class="flex items-center gap-1.5">
+              <span id="viewport-label" class="font-mono font-bold text-cyan-400">16:9</span>
+              <span id="viewport-sub" class="text-[10px] text-slate-400">YT</span>
+            </span>
+            <span class="kbd">V</span>
+          </button>
+          <button id="btn-slowmo" type="button" class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs transition">
+            <span id="slowmo-label" class="font-mono font-bold text-slate-200">1.00x</span>
+            <span class="kbd">S</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- AUTO-PLAY DIRECTOR MODE -->
+      <section class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <span id="director-dot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+            <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-200">Director Mode</span>
+          </div>
+          <button id="btn-director-toggle" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono font-semibold text-slate-300 flex items-center gap-1 transition">
+            <span id="director-toggle-text">OFF</span>
+            <span class="kbd">P</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-dir="zone1" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z1 Hitstop</span><span class="kbd">7</span>
+          </button>
+          <button data-dir="zone2" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z2 Shake</span><span class="kbd">8</span>
+          </button>
+          <button data-dir="zone3" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z3 Smear</span><span class="kbd">9</span>
+          </button>
+          <button data-dir="reel" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-emerald-300 transition">
+            <span>Full Reel</span><span class="kbd">0</span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between pt-1 border-t border-slate-800/80 text-[10px] text-slate-400">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-auto-slowmo" type="checkbox" checked class="accent-amber-400 rounded" />
+            <span>Auto Slow-Mo</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-stage-banners" type="checkbox" checked class="accent-cyan-400 rounded" />
+            <span>Banners</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- COMBAT JUICE MECHANICS TOGGLES -->
+      <section class="space-y-2">
+        <div class="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-400">Combat Juice Layers</div>
+
+        <!-- 1. Hitstop (Freeze Frames) -->
+        <button id="toggle-hitstop" type="button" class="w-full p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="dot-hitstop" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Hitstop (55ms)</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="status-hitstop" class="text-[10px] font-mono font-bold text-cyan-400">ON</span>
+            <span class="kbd">1</span>
+          </span>
+        </button>
+
+        <!-- 2. Directional Screen Shake & Impact Flash -->
+        <button id="toggle-shake" type="button" class="w-full p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="dot-shake" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Shake &amp; Flash</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="status-shake" class="text-[10px] font-mono font-bold text-amber-400">ON</span>
+            <span class="kbd">2</span>
+          </span>
+        </button>
+
+        <!-- 3. Anticipation, Smear Arc & Knockback -->
+        <button id="toggle-anticipation" type="button" class="w-full p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="dot-anticipation" class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Smear &amp; Knockback</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="status-anticipation" class="text-[10px] font-mono font-bold text-purple-400">ON</span>
+            <span class="kbd">3</span>
+          </span>
+        </button>
+
+        <!-- 4. Debug / Telemetry Overlay -->
+        <button id="toggle-debug" type="button" class="w-full p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="dot-debug" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Debug Overlay</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="status-debug" class="text-[10px] font-mono font-bold text-emerald-400">ON</span>
+            <span class="kbd">4</span>
+          </span>
+        </button>
+      </section>
+
+      <!-- QUICK ACTIONS -->
+      <section class="grid grid-cols-2 gap-1.5">
+        <button id="btn-slash-now" type="button" class="px-2.5 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-xs font-mono font-semibold text-cyan-300 flex items-center justify-between transition">
+          <span>SLASH</span>
+          <span class="kbd">J</span>
+        </button>
+        <button id="btn-reset" type="button" class="px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono text-slate-300 flex items-center justify-between transition">
+          <span>RESET</span>
+          <span class="kbd">R</span>
+        </button>
+      </section>
+
+      <!-- COMPACT SHORTCUT CHEAT SHEET -->
+      <section class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/80 text-[10px] text-slate-400 space-y-1">
+        <div class="text-[9px] font-mono uppercase tracking-wider text-slate-500 mb-1">Keyboard Contract</div>
+        <div class="flex justify-between"><span>Move / Slash</span><span class="font-mono text-slate-300">A D / Space, J</span></div>
+        <div class="flex justify-between"><span>Juice Toggles / Debug</span><span class="font-mono text-slate-300">1 2 3 / 4</span></div>
+        <div class="flex justify-between"><span>Slow-Mo (0.25x)</span><span class="font-mono text-slate-300">S / Hold Shift</span></div>
+        <div class="flex justify-between"><span>16:9-9:16 / Clean</span><span class="font-mono text-slate-300">V / H</span></div>
+        <div class="flex justify-between"><span>Director / Zones</span><span class="font-mono text-slate-300">P / 7 8 9 0</span></div>
+        <div class="flex justify-between"><span>Reset Arena</span><span class="font-mono text-slate-300">R</span></div>
+      </section>
+    </div>
+  </aside>
+
+  <script>
+    /**
+     * ============================================================================
+     * COMBAT JUICE EXPLAINER STUDIO (EPISODE 4)
+     * 120Hz Fixed-Timestep 2D Melee Combat Arena
+     * - Hitstop (55ms freeze frames + micro-vibration + freeze ring)
+     * - Directional Screen Shake & 1-Frame Impact Flash + Neon Sparks
+     * - Anticipation (90ms wind-up) + Glowing Smear Arc + Elastic Knockback
+     * - Live Telemetry Strip + Deterministic Auto-Play Director Mode
+     * ============================================================================
+     */
+    (function () {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+
+      // --------------------------------------------------------------------------
+      // 1. CONSTANTS, PALETTE & STUDIO STATE
+      // --------------------------------------------------------------------------
+      const FIXED_DT = 1 / 120; // Deterministic 120Hz physics step
+      const TELEMETRY_HEIGHT = 80;
+      const TELEMETRY_MAX = 200;
+      const GROUND_Y = 390;
+
+      const COLORS = {
+        bg: '#0b0f19',
+        cyan: '#22d3ee',
+        amber: '#f59e0b',
+        emerald: '#10b981',
+        rose: '#f43f5e',
+        purple: '#a855f7',
+        slate: '#94a3b8',
+        floorFill: '#111827',
+        floorLine: '#334155',
+      };
+
+      const state = {
+        hitstopEnabled: true,
+        shakeFlashEnabled: true,
+        anticipationKbEnabled: true,
+        debugOverlay: true,
+        manualSlowMo: false,
+        shiftHeld: false,
+        directorSlowMo: false,
+        viewportMode: '16:9',
+        cleanMode: false,
+        soundEnabled: true,
+      };
+
+      function isSlowMoActive() {
+        return state.manualSlowMo || state.shiftHeld || state.directorSlowMo;
+      }
+
+      // --------------------------------------------------------------------------
+      // 2. ARENA ENTITIES (Warrior, Armored Dummy, Camera Kick, FX, Telemetry)
+      // --------------------------------------------------------------------------
+      const warrior = {
+        x: 340,
+        y: GROUND_Y,
+        vx: 0,
+        facing: 1,
+        w: 32,
+        h: 58,
+        // Melee attack FSM: 'idle' | 'windup' | 'swing' | 'recover'
+        attackState: 'idle',
+        attackTimer: 0,
+        attackDuration: 0,
+        hasHitCurrentSwing: false,
+        swordAngle: -0.75, // radians relative to facing
+        prevSwordAngle: -0.75,
+        smearAlpha: 0,
+        smearStartAngle: -1.65,
+        smearEndAngle: 1.05,
+        leanX: 0,
+        squashX: 1,
+        squashY: 1,
+        stridePhase: 0,
+      };
+
+      const dummy = {
+        homeX: 495,
+        x: 495,
+        y: GROUND_Y,
+        vx: 0,
+        w: 44,
+        h: 66,
+        squashX: 1,
+        squashY: 1,
+        leanAngle: 0,
+        leanVel: 0,
+        flashTimer: 0, // White 1-frame impact flash
+        vibOffsetX: 0,
+        vibOffsetY: 0,
+        hitCount: 0,
+        lastImpactX: 495,
+        lastImpactY: GROUND_Y - 36,
+      };
+
+      const combat = {
+        hitstopTimer: 0, // seconds remaining (0.055s = 55ms)
+        hitstopMax: 0.055,
+        hitstopRingAlpha: 0,
+        hitstopRingX: 460,
+        hitstopRingY: GROUND_Y - 36,
+        lastHitDir: 1,
+        lastKnockbackVec: 0,
+        debugVectorTimer: 0,
+      };
+
+      const cam = {
+        baseX: 430,
+        baseY: 315,
+        x: 430,
+        y: 315,
+        kickX: 0,
+        kickY: 0,
+        kickVx: 0,
+        kickVy: 0,
+        kickAmp: 0,
+      };
+
+      const manualInput = { left: false, right: false, slashPressed: false };
+      const virtualInput = { left: false, right: false, slashPressed: false };
+
+      const particles = [];
+      const damageNumbers = [];
+      const telemetry = []; // { hitstop: 0..1, kick: 0..1, vel: 0..1, impact: bool }
+      let telemetryTick = 0;
+
+      // Subtle architectural dojo pillars (deterministic)
+      const PILLARS = [
+        { x: 90, w: 46, h: 270, alpha: 0.06 },
+        { x: 245, w: 34, h: 220, alpha: 0.045 },
+        { x: 420, w: 58, h: 300, alpha: 0.055 },
+        { x: 610, w: 38, h: 240, alpha: 0.05 },
+        { x: 770, w: 52, h: 280, alpha: 0.06 },
+      ];
+
+      // --------------------------------------------------------------------------
+      // 3. DETERMINISTIC AUTO-PLAY DIRECTOR MODE
+      // --------------------------------------------------------------------------
+      const director = {
+        active: false,
+        mode: 'reel', // 'zone1' | 'zone2' | 'zone3' | 'reel'
+        autoSlowMo: true,
+        showBanners: true,
+        sequence: [],
+        seqIndex: 0,
+        phase: 'approach', // 'approach' | 'strike' | 'observe' | 'pause'
+        timer: 0,
+        comboCount: 0,
+        bannerText: '',
+        bannerTone: 'rose', // 'rose' | 'cyan' | 'amber' | 'purple' | 'emerald'
+      };
+
+      const DIRECTOR_TAKES = {
+        z1_fail: {
+          hitstop: false,
+          shake: false,
+          anticipation: false,
+          autoSlow: false,
+          strikes: 1,
+          banner: 'RAW HIT — NO WEIGHT',
+          tone: 'rose',
+        },
+        z1_pass: {
+          hitstop: true,
+          shake: false,
+          anticipation: false,
+          autoSlow: true,
+          strikes: 1,
+          banner: '+55ms HITSTOP FREEZE',
+          tone: 'cyan',
+        },
+        z2_fail: {
+          hitstop: false,
+          shake: false,
+          anticipation: false,
+          autoSlow: false,
+          strikes: 1,
+          banner: 'FLAT DAMAGE TICK',
+          tone: 'rose',
+        },
+        z2_pass: {
+          hitstop: false,
+          shake: true,
+          anticipation: false,
+          autoSlow: true,
+          strikes: 1,
+          banner: 'DIRECTIONAL KICK + FLASH',
+          tone: 'amber',
+        },
+        z3_fail: {
+          hitstop: false,
+          shake: false,
+          anticipation: false,
+          autoSlow: false,
+          strikes: 1,
+          banner: 'ROBOTIC LINEAR SWING',
+          tone: 'rose',
+        },
+        z3_pass: {
+          hitstop: false,
+          shake: false,
+          anticipation: true,
+          autoSlow: true,
+          strikes: 1,
+          banner: 'WIND-UP + SMEAR + KNOCKBACK',
+          tone: 'purple',
+        },
+        all_on: {
+          hitstop: true,
+          shake: true,
+          anticipation: true,
+          autoSlow: true,
+          strikes: 2,
+          banner: 'ALL 3 JUICE TRICKS ON',
+          tone: 'emerald',
+        },
+      };
+
+      function getDirectorSequence(mode) {
+        if (mode === 'zone1') return ['z1_fail', 'z1_pass'];
+        if (mode === 'zone2') return ['z2_fail', 'z2_pass'];
+        if (mode === 'zone3') return ['z3_fail', 'z3_pass'];
+        return ['z1_fail', 'z1_pass', 'z2_fail', 'z2_pass', 'z3_fail', 'z3_pass', 'all_on'];
+      }
+
+      function startDirector(mode) {
+        director.active = true;
+        director.mode = mode || director.mode || 'reel';
+        director.sequence = getDirectorSequence(director.mode);
+        director.seqIndex = 0;
+        state.debugOverlay = true;
+        loadDirectorTake();
+        syncUI();
+      }
+
+      function stopDirector() {
+        director.active = false;
+        state.directorSlowMo = false;
+        virtualInput.left = false;
+        virtualInput.right = false;
+        virtualInput.slashPressed = false;
+        syncUI();
+      }
+
+      function toggleDirector() {
+        if (director.active) stopDirector();
+        else startDirector(director.mode);
+        sfx.toggle(director.active);
+      }
+
+      function loadDirectorTake() {
+        const key = director.sequence[director.seqIndex];
+        const take = DIRECTOR_TAKES[key];
+        if (!take) return;
+
+        state.hitstopEnabled = take.hitstop;
+        state.shakeFlashEnabled = take.shake;
+        state.anticipationKbEnabled = take.anticipation;
+        state.directorSlowMo = false;
+
+        resetArena(true);
+        // Start warrior slightly back so the step-in feels alive and deterministic
+        warrior.x = 345;
+        warrior.facing = 1;
+
+        director.phase = 'approach';
+        director.timer = 0;
+        director.comboCount = 0;
+        director.bannerText = take.banner;
+        director.bannerTone = take.tone;
+
+        virtualInput.left = false;
+        virtualInput.right = false;
+        virtualInput.slashPressed = false;
+
+        syncUI();
+      }
+
+      function stepDirectorBeforePhysics() {
+        if (!director.active) return;
+
+        const key = director.sequence[director.seqIndex];
+        const take = DIRECTOR_TAKES[key];
+        if (!take) return;
+
+        virtualInput.left = false;
+        virtualInput.right = false;
+        virtualInput.slashPressed = false;
+
+        if (director.phase === 'pause') return;
+
+        const strikeRangeX = dummy.x - 84;
+
+        if (director.phase === 'approach') {
+          if (warrior.x < strikeRangeX) {
+            virtualInput.right = true;
+          } else {
+            director.phase = 'strike';
+            director.timer = 0;
+            virtualInput.slashPressed = true;
+            director.comboCount++;
+          }
+        } else if (director.phase === 'strike') {
+          // Engage auto 0.25x slow-mo during the critical moment if enabled
+          if (director.autoSlowMo && take.autoSlow) {
+            const inKeyMoment =
+              combat.hitstopTimer > 0 ||
+              warrior.attackState === 'swing' ||
+              (take.anticipation && warrior.attackState === 'windup' && warrior.attackTimer > 0.045);
+
+            if (inKeyMoment && !state.directorSlowMo) {
+              state.directorSlowMo = true;
+              syncUI();
+            }
+          }
+
+          if (warrior.attackState === 'idle' && combat.hitstopTimer <= 0) {
+            if (state.directorSlowMo) {
+              state.directorSlowMo = false;
+              syncUI();
+            }
+            if (director.comboCount < take.strikes) {
+              director.phase = 'approach';
+            } else {
+              director.phase = 'observe';
+              director.timer = 0;
+            }
+          }
+        } else if (director.phase === 'observe') {
+          director.timer += FIXED_DT;
+          if (director.timer >= 0.72) {
+            director.phase = 'pause';
+            director.timer = 1.0; // Clean 1.0s pause between Fail and Success
+            state.directorSlowMo = false;
+            syncUI();
+          }
+        }
+      }
+
+      function updateDirectorRealTime(rawDt) {
+        if (!director.active) return;
+        if (director.phase === 'pause') {
+          director.timer -= rawDt;
+          if (director.timer <= 0) {
+            director.seqIndex = (director.seqIndex + 1) % director.sequence.length;
+            loadDirectorTake();
+          }
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 4. WEB AUDIO SYNTH (Procedural Sword, Impact & UI Cues)
+      // --------------------------------------------------------------------------
+      let audioCtx = null;
+
+      function getAudio() {
+        if (!state.soundEnabled) return null;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+          return audioCtx;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function playTone(f1, f2, dur, type = 'sine', gainVal = 0.06) {
+        const ctxA = getAudio();
+        if (!ctxA) return;
+        const osc = ctxA.createOscillator();
+        const g = ctxA.createGain();
+        const now = ctxA.currentTime;
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(35, f2), now + dur);
+        g.gain.setValueAtTime(gainVal, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(g);
+        g.connect(ctxA.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      }
+
+      const sfx = {
+        swing: (juicy) => playTone(juicy ? 420 : 280, juicy ? 130 : 180, juicy ? 0.11 : 0.06, 'triangle', juicy ? 0.06 : 0.03),
+        rawHit: () => playTone(210, 140, 0.05, 'sine', 0.04),
+        juicyHit: () => {
+          playTone(150, 42, 0.18, 'sawtooth', 0.10);
+          playTone(620, 180, 0.09, 'triangle', 0.06);
+        },
+        toggle: (on) => playTone(on ? 440 : 300, on ? 640 : 220, 0.06, 'sine', 0.04),
+      };
+
+      // --------------------------------------------------------------------------
+      // 5. RESPONSIVE STAGE & RESIZE OBSERVER (16:9 / 9:16 + DPR)
+      // --------------------------------------------------------------------------
+      const stageArea = $('stage-area');
+      const stageContainer = $('stage-container');
+      const canvas = $('game-canvas');
+      const ctx = canvas ? canvas.getContext('2d') : null;
+      const sidebar = $('studio-sidebar');
+      const restoreUiBtn = $('restore-ui-btn');
+      const touchControls = $('touch-controls');
+
+      let stageWidth = 800;
+      let stageHeight = 450;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resizeStage() {
+        if (!stageArea || !stageContainer || !canvas) return;
+        const rect = stageArea.getBoundingClientRect();
+        const pad = state.cleanMode ? 12 : 20;
+        const availW = Math.max(200, rect.width - pad * 2);
+        const availH = Math.max(200, rect.height - pad * 2);
+
+        const targetRatio = state.viewportMode === '16:9' ? (16 / 9) : (9 / 16);
+
+        let w = availW;
+        let h = w / targetRatio;
+        if (h > availH) {
+          h = availH;
+          w = h * targetRatio;
+        }
+
+        stageWidth = Math.max(180, Math.floor(w));
+        stageHeight = Math.max(180, Math.floor(h));
+
+        stageContainer.style.width = stageWidth + 'px';
+        stageContainer.style.height = stageHeight + 'px';
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(stageWidth * dpr);
+        canvas.height = Math.round(stageHeight * dpr);
+
+        if (touchControls && ('ontouchstart' in window || navigator.maxTouchPoints > 0)) {
+          touchControls.classList.remove('hidden');
+        }
+      }
+
+      if (typeof ResizeObserver !== 'undefined' && stageArea) {
+        const ro = new ResizeObserver(() => resizeStage());
+        ro.observe(stageArea);
+      }
+      window.addEventListener('resize', resizeStage);
+
+      // --------------------------------------------------------------------------
+      // 6. UI SYNCHRONIZATION
+      // --------------------------------------------------------------------------
+      function setText(id, text) {
+        const el = $(id);
+        if (el) el.textContent = text;
+      }
+
+      function syncUI() {
+        const slowMo = isSlowMoActive();
+
+        const hHs = $('hud-hitstop');
+        if (hHs) {
+          hHs.style.opacity = state.hitstopEnabled ? '1' : '0.38';
+          setText('hud-hitstop-val', state.hitstopEnabled ? '55ms' : 'OFF');
+        }
+        const hSh = $('hud-shake');
+        if (hSh) {
+          hSh.style.opacity = state.shakeFlashEnabled ? '1' : '0.38';
+          setText('hud-shake-val', state.shakeFlashEnabled ? 'ON' : 'OFF');
+        }
+        const hAn = $('hud-anticipation');
+        if (hAn) {
+          hAn.style.opacity = state.anticipationKbEnabled ? '1' : '0.38';
+          setText('hud-anticipation-val', state.anticipationKbEnabled ? 'ON' : 'OFF');
+        }
+
+        if (stageContainer) {
+          stageContainer.classList.toggle('slow-mo-active', slowMo);
+          stageContainer.classList.toggle('director-active', director.active && !slowMo);
+        }
+
+        setText('hud-speed-val', slowMo ? '0.25x SLOW' : '1.00x');
+        const hSp = $('hud-speed');
+        const hSpDot = $('hud-speed-dot');
+        if (hSp && hSpDot) {
+          hSp.style.borderColor = slowMo ? 'rgba(245,158,11,0.68)' : 'rgba(51,65,85,0.85)';
+          hSp.style.color = slowMo ? '#fcd34d' : '#cbd5e1';
+          hSpDot.className = slowMo
+            ? 'w-1.5 h-1.5 rounded-full bg-amber-400 pulse-dot'
+            : 'w-1.5 h-1.5 rounded-full bg-slate-400';
+        }
+
+        const hDir = $('hud-director');
+        if (hDir) {
+          hDir.classList.toggle('hidden', !director.active);
+          hDir.classList.toggle('flex', director.active);
+        }
+        const dDot = $('director-dot');
+        if (dDot) {
+          dDot.className = director.active
+            ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981] pulse-dot'
+            : 'w-2 h-2 rounded-full bg-slate-600';
+        }
+        setText('director-toggle-text', director.active ? 'ON' : 'OFF');
+
+        document.querySelectorAll('.dir-btn').forEach((btn) => {
+          const active = director.active && btn.getAttribute('data-dir') === director.mode;
+          btn.style.borderColor = active ? 'rgba(16, 185, 129, 0.75)' : 'rgb(30, 41, 59)';
+          btn.style.backgroundColor = active ? 'rgba(16, 185, 129, 0.14)' : 'rgba(2, 6, 23, 0.7)';
+        });
+
+        updateToggle('hitstop', state.hitstopEnabled, 'bg-cyan-400', 'text-cyan-400');
+        updateToggle('shake', state.shakeFlashEnabled, 'bg-amber-400', 'text-amber-400');
+        updateToggle('anticipation', state.anticipationKbEnabled, 'bg-purple-400', 'text-purple-400');
+        updateToggle('debug', state.debugOverlay, 'bg-emerald-400', 'text-emerald-400');
+
+        setText('viewport-label', state.viewportMode);
+        setText('viewport-sub', state.viewportMode === '16:9' ? 'YT' : 'SHORTS');
+        const sLbl = $('slowmo-label');
+        if (sLbl) {
+          sLbl.textContent = slowMo ? '0.25x' : '1.00x';
+          sLbl.className = slowMo ? 'font-mono font-bold text-amber-400' : 'font-mono font-bold text-slate-200';
+        }
+
+        if (sidebar) sidebar.classList.toggle('hidden', state.cleanMode);
+        if (restoreUiBtn) {
+          restoreUiBtn.classList.toggle('hidden', !state.cleanMode);
+          restoreUiBtn.classList.toggle('flex', state.cleanMode);
+        }
+
+        const sOn = $('icon-sound-on');
+        const sOff = $('icon-sound-off');
+        if (sOn && sOff) {
+          sOn.classList.toggle('hidden', !state.soundEnabled);
+          sOff.classList.toggle('hidden', state.soundEnabled);
+        }
+
+        requestAnimationFrame(resizeStage);
+      }
+
+      function updateToggle(id, isOn, onDot, onText) {
+        const dot = $(`dot-${id}`);
+        const status = $(`status-${id}`);
+        if (dot) dot.className = `w-2.5 h-2.5 rounded-full ${isOn ? onDot : 'bg-slate-600'}`;
+        if (status) {
+          status.textContent = isOn ? 'ON' : 'OFF';
+          status.className = `text-[10px] font-mono font-bold ${isOn ? onText : 'text-slate-500'}`;
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 7. PARTICLES, DAMAGE NUMBERS & TELEMETRY
+      // --------------------------------------------------------------------------
+      function spawnSparks(x, y, dir) {
+        for (let i = 0; i < 22; i++) {
+          const spread = (Math.random() - 0.5) * 1.15;
+          const speed = 220 + Math.random() * 440;
+          const vx = Math.cos(spread) * speed * dir;
+          const vy = Math.sin(spread) * speed - 70;
+          particles.push({
+            x,
+            y,
+            vx,
+            vy,
+            len: 6 + Math.random() * 10,
+            color: i % 3 === 0 ? '#ffffff' : (i % 2 === 0 ? COLORS.amber : COLORS.cyan),
+            kind: 'spark',
+            life: 0.24 + Math.random() * 0.22,
+            maxLife: 0.46,
+          });
+        }
+      }
+
+      function spawnGroundDust(x, y, dir) {
+        for (let i = 0; i < 12; i++) {
+          particles.push({
+            x: x + (Math.random() - 0.5) * 20,
+            y: y - 2,
+            vx: -dir * (30 + Math.random() * 110) + (Math.random() - 0.5) * 50,
+            vy: -(25 + Math.random() * 85),
+            size: 3 + Math.random() * 5,
+            color: '#94a3b8',
+            kind: 'dust',
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+          });
+        }
+      }
+
+      function spawnDamageNumber(x, y, text, juicy) {
+        damageNumbers.push({
+          x,
+          y,
+          text,
+          color: juicy ? '#ffffff' : '#94a3b8',
+          outline: juicy ? COLORS.amber : 'rgba(15,23,42,0.8)',
+          scale: juicy ? 1.35 : 1.0,
+          vy: juicy ? -95 : -42,
+          life: 0.95,
+          maxLife: 0.95,
+        });
+      }
+
+      function pushTelemetry(isImpact = false) {
+        telemetry.push({
+          hitstop: combat.hitstopTimer > 0 ? 1 : 0,
+          kick: Math.min(1, cam.kickAmp / 22),
+          vel: Math.min(1, Math.abs(dummy.vx) / 560),
+          impact: isImpact,
+        });
+        if (telemetry.length > TELEMETRY_MAX) {
+          telemetry.shift();
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 8. COMBAT & 120Hz DETERMINISTIC PHYSICS
+      // --------------------------------------------------------------------------
+      function resetArena(silent = false) {
+        warrior.x = 340;
+        warrior.vx = 0;
+        warrior.facing = 1;
+        warrior.attackState = 'idle';
+        warrior.attackTimer = 0;
+        warrior.hasHitCurrentSwing = false;
+        warrior.swordAngle = -0.75;
+        warrior.smearAlpha = 0;
+        warrior.leanX = 0;
+        warrior.squashX = 1;
+        warrior.squashY = 1;
+
+        dummy.x = dummy.homeX;
+        dummy.vx = 0;
+        dummy.squashX = 1;
+        dummy.squashY = 1;
+        dummy.leanAngle = 0;
+        dummy.leanVel = 0;
+        dummy.flashTimer = 0;
+        dummy.vibOffsetX = 0;
+        dummy.vibOffsetY = 0;
+
+        combat.hitstopTimer = 0;
+        combat.hitstopRingAlpha = 0;
+        combat.debugVectorTimer = 0;
+
+        cam.kickX = 0;
+        cam.kickY = 0;
+        cam.kickVx = 0;
+        cam.kickVy = 0;
+        cam.kickAmp = 0;
+
+        if (!silent) sfx.toggle(true);
+      }
+
+      function startSlash() {
+        if (warrior.attackState !== 'idle') return;
+        warrior.hasHitCurrentSwing = false;
+        warrior.attackTimer = 0;
+
+        if (state.anticipationKbEnabled) {
+          // 90ms anticipation wind-up
+          warrior.attackState = 'windup';
+          warrior.attackDuration = 0.09;
+        } else {
+          // Instant robotic linear swing
+          warrior.attackState = 'swing';
+          warrior.attackDuration = 0.14;
+          sfx.swing(false);
+        }
+      }
+
+      function triggerImpact() {
+        warrior.hasHitCurrentSwing = true;
+        dummy.hitCount++;
+
+        const dir = warrior.facing;
+        const impactX = dummy.x - dir * (dummy.w * 0.45);
+        const impactY = dummy.y - dummy.h * 0.56;
+
+        dummy.lastImpactX = impactX;
+        dummy.lastImpactY = impactY;
+        combat.lastHitDir = dir;
+        combat.debugVectorTimer = 0.85;
+
+        const anyJuice = state.hitstopEnabled || state.shakeFlashEnabled || state.anticipationKbEnabled;
+
+        // 1. Hitstop (55ms Freeze Frames)
+        if (state.hitstopEnabled) {
+          combat.hitstopTimer = combat.hitstopMax; // 55ms
+          combat.hitstopRingAlpha = 1;
+          combat.hitstopRingX = impactX;
+          combat.hitstopRingY = impactY;
+        }
+
+        // 2. Directional Screen Shake & 1-Frame Impact Flash
+        if (state.shakeFlashEnabled) {
+          dummy.flashTimer = 0.032; // Crisp white flash
+          // Directional kick along strike vector + subtle upward lift
+          cam.kickVx += dir * 480;
+          cam.kickVy -= 140;
+          cam.kickX += dir * 13;
+          cam.kickY -= 4;
+          spawnSparks(impactX, impactY, dir);
+        }
+
+        // 3. Anticipation, Smear Arc & Knockback
+        if (state.anticipationKbEnabled) {
+          dummy.vx = dir * 520;
+          dummy.squashX = 0.72;
+          dummy.squashY = 1.28;
+          dummy.leanVel = dir * 12;
+          combat.lastKnockbackVec = 520;
+          spawnGroundDust(dummy.x, dummy.y, dir);
+        } else {
+          // Barely budges when OFF
+          dummy.vx = dir * 24;
+          dummy.leanVel = dir * 1.4;
+          combat.lastKnockbackVec = 24;
+        }
+
+        spawnDamageNumber(dummy.x, dummy.y - dummy.h - 14, '-25', state.shakeFlashEnabled);
+        if (anyJuice) sfx.juicyHit();
+        else sfx.rawHit();
+
+        pushTelemetry(true);
+      }
+
+      function physicsStep() {
+        const dt = FIXED_DT;
+
+        if (director.active) {
+          stepDirectorBeforePhysics();
+        }
+
+        // Camera damped spring kick updates even during hitstop so screen shake feels crisp
+        const springK = 320;
+        const dampingC = 22;
+        cam.kickVx += (-springK * cam.kickX - dampingC * cam.kickVx) * dt;
+        cam.kickVy += (-springK * cam.kickY - dampingC * cam.kickVy) * dt;
+        cam.kickX += cam.kickVx * dt;
+        cam.kickY += cam.kickVy * dt;
+        cam.kickAmp = Math.hypot(cam.kickX, cam.kickY);
+
+        // HITSTOP FREEZE: pauses attacker & target physics for 55ms while vibrating target
+        if (combat.hitstopTimer > 0) {
+          combat.hitstopTimer = Math.max(0, combat.hitstopTimer - dt);
+          const vib = 3.2 * (combat.hitstopTimer / combat.hitstopMax);
+          dummy.vibOffsetX = (Math.random() - 0.5) * 2 * vib;
+          dummy.vibOffsetY = (Math.random() - 0.5) * 1.4 * vib;
+
+          telemetryTick++;
+          if (telemetryTick >= 2) {
+            telemetryTick = 0;
+            pushTelemetry(false);
+          }
+          return;
+        } else {
+          dummy.vibOffsetX = 0;
+          dummy.vibOffsetY = 0;
+        }
+
+        if (dummy.flashTimer > 0) dummy.flashTimer = Math.max(0, dummy.flashTimer - dt);
+        if (combat.hitstopRingAlpha > 0) combat.hitstopRingAlpha = Math.max(0, combat.hitstopRingAlpha - dt * 2.2);
+        if (combat.debugVectorTimer > 0) combat.debugVectorTimer = Math.max(0, combat.debugVectorTimer - dt);
+        if (warrior.smearAlpha > 0) warrior.smearAlpha = Math.max(0, warrior.smearAlpha - dt * 5.2);
+
+        const activeInput = director.active ? virtualInput : manualInput;
+
+        // Trigger slash
+        if (activeInput.slashPressed) {
+          activeInput.slashPressed = false;
+          startSlash();
+        }
+
+        // Warrior movement (locked during active swing)
+        const moveDir = (activeInput.right ? 1 : 0) - (activeInput.left ? 1 : 0);
+        if (warrior.attackState === 'idle' && moveDir !== 0) {
+          warrior.facing = moveDir;
+          warrior.vx = moveDir * 270;
+          warrior.stridePhase += dt * 13;
+        } else {
+          warrior.vx *= Math.pow(0.001, dt);
+        }
+
+        warrior.x += warrior.vx * dt;
+        warrior.x = Math.max(120, Math.min(720, warrior.x));
+
+        // Warrior melee FSM
+        warrior.prevSwordAngle = warrior.swordAngle;
+        if (warrior.attackState === 'windup') {
+          warrior.attackTimer += dt;
+          const t = Math.min(1, warrior.attackTimer / warrior.attackDuration);
+          // Pull back sword & compress body for anticipation
+          warrior.swordAngle = -0.75 - t * 1.25;
+          warrior.leanX = -warrior.facing * 9 * t;
+          warrior.squashX = 1 + 0.12 * t;
+          warrior.squashY = 1 - 0.10 * t;
+
+          if (warrior.attackTimer >= warrior.attackDuration) {
+            warrior.attackState = 'swing';
+            warrior.attackTimer = 0;
+            warrior.attackDuration = 0.085; // Fast snappy swing after windup
+            warrior.smearAlpha = 1;
+            warrior.smearStartAngle = -1.95;
+            warrior.smearEndAngle = 1.15;
+            sfx.swing(true);
+          }
+        } else if (warrior.attackState === 'swing') {
+          warrior.attackTimer += dt;
+          const t = Math.min(1, warrior.attackTimer / warrior.attackDuration);
+
+          if (state.anticipationKbEnabled) {
+            // Snappy ease-out cleave
+            const eased = 1 - Math.pow(1 - t, 3);
+            warrior.swordAngle = -2.0 + eased * 3.15;
+            warrior.leanX = warrior.facing * 12 * eased;
+            warrior.squashX = 1.12 - 0.12 * eased;
+            warrior.squashY = 0.90 + 0.10 * eased;
+          } else {
+            // Robotic linear swing
+            warrior.swordAngle = -0.95 + t * 2.0;
+            warrior.leanX = 0;
+          }
+
+          // Check hit window mid-swing
+          const distToDummy = (dummy.x - warrior.x) * warrior.facing;
+          if (!warrior.hasHitCurrentSwing && t >= 0.42 && distToDummy > 15 && distToDummy < 138) {
+            triggerImpact();
+          }
+
+          if (warrior.attackTimer >= warrior.attackDuration) {
+            warrior.attackState = 'recover';
+            warrior.attackTimer = 0;
+            warrior.attackDuration = state.anticipationKbEnabled ? 0.22 : 0.14;
+          }
+        } else if (warrior.attackState === 'recover') {
+          warrior.attackTimer += dt;
+          const t = Math.min(1, warrior.attackTimer / warrior.attackDuration);
+          const startAng = state.anticipationKbEnabled ? 1.15 : 1.05;
+          warrior.swordAngle = startAng + (-0.75 - startAng) * t;
+          warrior.leanX *= (1 - t * 0.25);
+          if (warrior.attackTimer >= warrior.attackDuration) {
+            warrior.attackState = 'idle';
+            warrior.swordAngle = -0.75;
+            warrior.leanX = 0;
+          }
+        }
+
+        // Recover warrior squash
+        warrior.squashX += (1 - warrior.squashX) * Math.min(1, dt * 14);
+        warrior.squashY += (1 - warrior.squashY) * Math.min(1, dt * 14);
+
+        // Dummy knockback + elastic recovery back toward homeX
+        dummy.x += dummy.vx * dt;
+        dummy.vx *= Math.pow(0.015, dt); // Ground friction
+
+        // Gentle elastic slide back to home position once knockback slows
+        if (Math.abs(dummy.vx) < 40) {
+          const pull = (dummy.homeX - dummy.x) * 3.2;
+          dummy.x += pull * dt;
+        }
+        dummy.x = Math.max(160, Math.min(760, dummy.x));
+
+        // Dummy spring lean & squash recovery
+        dummy.leanVel += (-180 * dummy.leanAngle - 14 * dummy.leanVel) * dt;
+        dummy.leanAngle += dummy.leanVel * dt;
+        dummy.squashX += (1 - dummy.squashX) * Math.min(1, dt * 14);
+        dummy.squashY += (1 - dummy.squashY) * Math.min(1, dt * 14);
+
+        // Smooth camera framing midpoint between warrior & dummy
+        const midX = (warrior.x + dummy.x) * 0.5;
+        cam.baseX += (midX - cam.baseX) * (1 - Math.exp(-5 * dt));
+        cam.x = cam.baseX + cam.kickX;
+        cam.y = cam.baseY + cam.kickY;
+
+        // Push telemetry at 60Hz (every 2nd 120Hz step)
+        telemetryTick++;
+        if (telemetryTick >= 2) {
+          telemetryTick = 0;
+          pushTelemetry(false);
+        }
+      }
+
+      function updateVisualFX(rawDt) {
+        const dt = Math.min(rawDt, 0.05);
+        const fxDt = dt * (isSlowMoActive() ? 0.35 : 1.0);
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * fxDt;
+          p.y += p.vy * fxDt;
+          if (p.kind === 'spark') p.vy += 680 * fxDt;
+          else p.vy += 120 * fxDt;
+          p.life -= fxDt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        for (let i = damageNumbers.length - 1; i >= 0; i--) {
+          const d = damageNumbers[i];
+          d.y += d.vy * fxDt;
+          d.vy *= Math.pow(0.18, fxDt);
+          d.life -= fxDt;
+          if (d.life <= 0) damageNumbers.splice(i, 1);
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 9. RENDERING ENGINE
+      // --------------------------------------------------------------------------
+      function render() {
+        if (!ctx) return;
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const W = stageWidth;
+        const H = stageHeight;
+        const viewH = H - TELEMETRY_HEIGHT;
+
+        const baseScale = state.viewportMode === '16:9'
+          ? Math.min(W / 760, viewH / 410)
+          : Math.min(W / 380, viewH / 520);
+        const worldScale = Math.max(0.5, Math.min(1.6, baseScale));
+
+        ctx.fillStyle = COLORS.bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Clip to main arena viewport
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, W, viewH);
+        ctx.clip();
+
+        // Subtle parallax dojo pillars
+        drawParallaxPillars(W, viewH, worldScale);
+
+        // World Transform
+        ctx.save();
+        ctx.translate(W / 2, viewH * 0.58);
+        ctx.scale(worldScale, worldScale);
+        ctx.translate(-cam.x, -cam.y);
+
+        drawArenaGrid(W, viewH, worldScale);
+        drawFloor();
+        drawDummy();
+        drawWarrior();
+        drawSmearArc();
+        drawHitstopRing();
+        drawParticles();
+        drawDamageNumbers();
+
+        if (state.debugOverlay) {
+          drawDebugOverlay();
+        }
+
+        ctx.restore(); // End world transform
+
+        // Director Mode Broadcast Banner
+        if (director.active && director.showBanners && director.bannerText) {
+          drawBroadcastBanner(W, director.bannerText, director.bannerTone);
+        }
+
+        ctx.restore(); // End viewport clip
+
+        // Bottom Live Telemetry Strip
+        drawTelemetryStrip(W, H, TELEMETRY_HEIGHT);
+      }
+
+      function drawParallaxPillars(W, viewH, scale) {
+        const px = (cam.x - 430) * 0.28 * scale;
+        const baseY = viewH * 0.78;
+        for (const pil of PILLARS) {
+          const sx = W / 2 + (pil.x - 430) * scale - px;
+          const sw = pil.w * scale;
+          const sh = pil.h * scale;
+          ctx.fillStyle = `rgba(148, 163, 184, ${pil.alpha})`;
+          ctx.fillRect(sx, baseY - sh, sw, sh + viewH);
+          ctx.fillStyle = `rgba(34, 211, 238, ${pil.alpha * 1.4})`;
+          ctx.fillRect(sx, baseY - sh, sw, 2);
+        }
+      }
+
+      function drawArenaGrid(W, viewH, scale) {
+        const halfW = (W / 2) / scale + 80;
+        const halfH = (viewH / 2) / scale + 100;
+        const minX = Math.floor((cam.x - halfW) / 40) * 40;
+        const maxX = Math.ceil((cam.x + halfW) / 40) * 40;
+        const minY = Math.floor((cam.y - halfH) / 40) * 40;
+        const maxY = Math.ceil((cam.y + halfH) / 40) * 40;
+
+        ctx.lineWidth = 1;
+        for (let x = minX; x <= maxX; x += 40) {
+          ctx.strokeStyle = x % 200 === 0 ? 'rgba(148, 163, 184, 0.085)' : 'rgba(148, 163, 184, 0.038)';
+          ctx.beginPath();
+          ctx.moveTo(x, minY);
+          ctx.lineTo(x, maxY);
+          ctx.stroke();
+        }
+        for (let y = minY; y <= maxY; y += 40) {
+          ctx.strokeStyle = y % 200 === 0 ? 'rgba(148, 163, 184, 0.085)' : 'rgba(148, 163, 184, 0.038)';
+          ctx.beginPath();
+          ctx.moveTo(minX, y);
+          ctx.lineTo(maxX, y);
+          ctx.stroke();
+        }
+      }
+
+      function drawFloor() {
+        ctx.fillStyle = COLORS.floorFill;
+        ctx.fillRect(-300, GROUND_Y, 1600, 220);
+
+        ctx.strokeStyle = COLORS.floorLine;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-300, GROUND_Y);
+        ctx.lineTo(1300, GROUND_Y);
+        ctx.stroke();
+
+        // Subtle dojo distance markers
+        ctx.font = '500 9px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+        ctx.textAlign = 'center';
+        for (let x = 200; x <= 760; x += 80) {
+          ctx.fillRect(x - 0.5, GROUND_Y, 1, 7);
+          ctx.fillText(`${x - 340}px`, x, GROUND_Y + 18);
+        }
+      }
+
+      function drawWarrior() {
+        const wx = warrior.x + warrior.leanX;
+        const wy = warrior.y;
+
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.scale(warrior.squashX, warrior.squashY);
+
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Body silhouette (sleek neon warrior)
+        ctx.shadowColor = 'rgba(34, 211, 238, 0.45)';
+        ctx.shadowBlur = 14;
+        roundRect(ctx, -14, -48, 28, 40, 7);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Head / Helmet
+        roundRect(ctx, -11, -64, 22, 18, 6);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fill();
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Glowing visor
+        const vx = warrior.facing > 0 ? 1 : -10;
+        ctx.fillStyle = '#0b0f19';
+        ctx.fillRect(vx, -58, 9, 5);
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fillRect(vx + (warrior.facing > 0 ? 4 : 1), -57, 4, 3);
+
+        // Legs
+        const step = Math.sin(warrior.stridePhase) * (Math.abs(warrior.vx) > 20 ? 5 : 0);
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-6, -8); ctx.lineTo(-7 + step, -1);
+        ctx.moveTo(6, -8); ctx.lineTo(7 - step, -1);
+        ctx.stroke();
+
+        // Articulated Sword Pivot at shoulder
+        const shoulderX = warrior.facing * 6;
+        const shoulderY = -36;
+        ctx.save();
+        ctx.translate(shoulderX, shoulderY);
+        ctx.scale(warrior.facing, 1);
+        ctx.rotate(warrior.swordAngle);
+
+        // Hilt
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-4, -3, 14, 6);
+        ctx.fillStyle = COLORS.amber;
+        ctx.fillRect(8, -8, 4, 16);
+
+        // Glowing Neon Blade
+        ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(12, -4);
+        ctx.lineTo(76, -2);
+        ctx.lineTo(86, 0);
+        ctx.lineTo(76, 3);
+        ctx.lineTo(12, 4);
+        ctx.closePath();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fill();
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.restore(); // End sword
+        ctx.restore(); // End warrior
+      }
+
+      function drawSmearArc() {
+        if (!state.anticipationKbEnabled || warrior.smearAlpha <= 0.02) return;
+
+        const shoulderX = warrior.x + warrior.leanX + warrior.facing * 6;
+        const shoulderY = warrior.y - 36;
+
+        ctx.save();
+        ctx.translate(shoulderX, shoulderY);
+        ctx.scale(warrior.facing, 1);
+        ctx.globalAlpha = warrior.smearAlpha * 0.78;
+
+        // Wide glowing neon crescent smear
+        ctx.beginPath();
+        ctx.arc(0, 0, 84, warrior.smearStartAngle, warrior.smearEndAngle, false);
+        ctx.arc(0, 0, 42, warrior.smearEndAngle, warrior.smearStartAngle, true);
+        ctx.closePath();
+
+        const grad = ctx.createRadialGradient(0, 0, 38, 0, 0, 88);
+        grad.addColorStop(0, 'rgba(168, 85, 247, 0.05)');
+        grad.addColorStop(0.55, 'rgba(168, 85, 247, 0.45)');
+        grad.addColorStop(1, 'rgba(34, 211, 238, 0.9)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 84, warrior.smearStartAngle + 0.2, warrior.smearEndAngle, false);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawDummy() {
+        const dx = dummy.x + dummy.vibOffsetX;
+        const dy = dummy.y + dummy.vibOffsetY;
+        const isFlashing = state.shakeFlashEnabled && dummy.flashTimer > 0;
+
+        ctx.save();
+        ctx.translate(dx, dy);
+        ctx.rotate(dummy.leanAngle);
+        ctx.scale(dummy.squashX, dummy.squashY);
+
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 24, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Heavy armored base pedestal
+        roundRect(ctx, -20, -10, 40, 10, 4);
+        ctx.fillStyle = isFlashing ? '#ffffff' : '#1e293b';
+        ctx.fill();
+        ctx.strokeStyle = isFlashing ? '#ffffff' : '#475569';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Armored torso
+        roundRect(ctx, -19, -54, 38, 44, 8);
+        ctx.fillStyle = isFlashing ? '#ffffff' : '#1e1b2e';
+        ctx.fill();
+        ctx.strokeStyle = isFlashing ? '#ffffff' : COLORS.rose;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Target core emblem
+        if (!isFlashing) {
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.7)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, -33, 9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = COLORS.rose;
+          ctx.beginPath();
+          ctx.arc(0, -33, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Helmeted head
+        roundRect(ctx, -13, -72, 26, 18, 6);
+        ctx.fillStyle = isFlashing ? '#ffffff' : '#334155';
+        ctx.fill();
+        ctx.strokeStyle = isFlashing ? '#ffffff' : COLORS.rose;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawHitstopRing() {
+        if (!state.hitstopEnabled || (combat.hitstopTimer <= 0 && combat.hitstopRingAlpha <= 0.02)) return;
+
+        const isFrozen = combat.hitstopTimer > 0;
+        const progress = 1 - combat.hitstopRingAlpha;
+        const radius = isFrozen ? 24 : 24 + progress * 34;
+
+        ctx.save();
+        ctx.globalAlpha = isFrozen ? 1 : combat.hitstopRingAlpha;
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = isFrozen ? 3 : 2;
+        ctx.shadowColor = COLORS.cyan;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(combat.hitstopRingX, combat.hitstopRingY, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Crisp "HITSTOP 55ms" badge
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        const msRem = isFrozen ? Math.ceil(combat.hitstopTimer * 1000) : 55;
+        const label = isFrozen ? `HITSTOP ${msRem}ms` : 'HITSTOP 55ms';
+        const tw = ctx.measureText(label).width;
+        const bx = combat.hitstopRingX - (tw + 14) / 2;
+        const by = combat.hitstopRingY - radius - 26;
+
+        roundRect(ctx, bx, by, tw + 14, 20, 5);
+        ctx.fillStyle = 'rgba(6, 9, 17, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.cyan;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, combat.hitstopRingX, by + 10.5);
+        ctx.restore();
+      }
+
+      function drawParticles() {
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          if (p.kind === 'spark') {
+            const ang = Math.atan2(p.vy, p.vx);
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - Math.cos(ang) * p.len, p.y - Math.sin(ang) * p.len);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawDamageNumbers() {
+        for (const d of damageNumbers) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, d.life / 0.35);
+          ctx.font = `700 ${Math.round(15 * d.scale)}px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = d.outline;
+          ctx.strokeText(d.text, d.x, d.y);
+          ctx.fillStyle = d.color;
+          ctx.fillText(d.text, d.x, d.y);
+          ctx.restore();
+        }
+      }
+
+      function drawDebugOverlay() {
+        const sx = warrior.x + warrior.leanX + warrior.facing * 6;
+        const sy = warrior.y - 36;
+
+        // 1. Live Strike Hitbox Arc
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.scale(warrior.facing, 1);
+        ctx.strokeStyle = warrior.attackState === 'swing' ? 'rgba(34, 211, 238, 0.85)' : 'rgba(148, 163, 184, 0.25)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 88, -1.5, 1.05);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 2. Knockback Vector Arrow & Camera Kick Vector
+        if (combat.debugVectorTimer > 0) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, combat.debugVectorTimer / 0.3);
+
+          // Knockback arrow from dummy
+          const kbLen = Math.min(115, combat.lastKnockbackVec * 0.2);
+          const ax = dummy.x;
+          const ay = dummy.y - 36;
+          const ex = ax + combat.lastHitDir * kbLen;
+          ctx.strokeStyle = COLORS.purple;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ex, ay);
+          ctx.stroke();
+
+          ctx.fillStyle = COLORS.purple;
+          ctx.beginPath();
+          ctx.moveTo(ex, ay);
+          ctx.lineTo(ex - combat.lastHitDir * 8, ay - 5);
+          ctx.lineTo(ex - combat.lastHitDir * 8, ay + 5);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`KB ${Math.round(combat.lastKnockbackVec)}px/s`, (ax + ex) / 2, ay - 9);
+
+          // Camera kick vector from arena center
+          if (cam.kickAmp > 0.5) {
+            const cx = cam.baseX;
+            const cy = cam.baseY - 75;
+            ctx.strokeStyle = COLORS.amber;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + cam.kickX * 3.5, cy + cam.kickY * 3.5);
+            ctx.stroke();
+            ctx.fillStyle = COLORS.amber;
+            ctx.fillText(`CAM KICK ${cam.kickAmp.toFixed(1)}px`, cx, cy - 10);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      function drawBroadcastBanner(W, text, tone) {
+        const palettes = {
+          rose: { bg: 'rgba(244, 63, 94, 0.17)', border: 'rgba(244, 63, 94, 0.75)', fg: '#fda4af' },
+          cyan: { bg: 'rgba(34, 211, 238, 0.17)', border: 'rgba(34, 211, 238, 0.75)', fg: '#67e8f9' },
+          amber: { bg: 'rgba(245, 158, 11, 0.17)', border: 'rgba(245, 158, 11, 0.75)', fg: '#fcd34d' },
+          purple: { bg: 'rgba(168, 85, 247, 0.17)', border: 'rgba(168, 85, 247, 0.75)', fg: '#d8b4fe' },
+          emerald: { bg: 'rgba(16, 185, 129, 0.17)', border: 'rgba(16, 185, 129, 0.75)', fg: '#6ee7b7' },
+        };
+        const pal = palettes[tone] || palettes.cyan;
+
+        ctx.save();
+        const fontSize = W < 420 ? 10 : 12;
+        ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+        const tw = ctx.measureText(text).width;
+        const boxW = Math.min(W - 24, tw + 28);
+        const boxH = 26;
+        const bx = W / 2 - boxW / 2;
+        const by = 40;
+
+        roundRect(ctx, bx, by, boxW, boxH, 999);
+        ctx.fillStyle = 'rgba(6, 9, 17, 0.88)';
+        ctx.fill();
+        ctx.fillStyle = pal.bg;
+        ctx.fill();
+        ctx.strokeStyle = pal.border;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        ctx.fillStyle = pal.fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, W / 2, by + boxH / 2 + 0.5, boxW - 16);
+        ctx.restore();
+      }
+
+      function drawTelemetryStrip(W, H, stripH) {
+        const y0 = H - stripH;
+        const labelW = W < 420 ? 58 : 78;
+        const plotX = labelW;
+        const plotW = Math.max(40, W - labelW - 12);
+
+        ctx.fillStyle = 'rgba(6, 9, 17, 0.94)';
+        ctx.fillRect(0, y0, W, stripH);
+
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, y0 + 0.5);
+        ctx.lineTo(W, y0 + 0.5);
+        ctx.stroke();
+
+        const rows = [
+          { label: 'HITSTOP', color: COLORS.cyan },
+          { label: 'CAM KICK', color: COLORS.amber },
+          { label: 'VELOCITY', color: COLORS.purple },
+          { label: 'IMPACT', color: COLORS.emerald },
+        ];
+
+        const rowH = (stripH - 10) / rows.length;
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.textBaseline = 'middle';
+
+        rows.forEach((row, idx) => {
+          const ry = y0 + 5 + idx * rowH;
+          ctx.fillStyle = row.color;
+          ctx.textAlign = 'right';
+          ctx.fillText(row.label, labelW - 8, ry + rowH / 2);
+
+          ctx.fillStyle = 'rgba(30, 41, 59, 0.52)';
+          ctx.fillRect(plotX, ry + 2.5, plotW, rowH - 5);
+        });
+
+        const stepX = plotW / TELEMETRY_MAX;
+        const startIdx = Math.max(0, telemetry.length - TELEMETRY_MAX);
+
+        for (let i = startIdx; i < telemetry.length; i++) {
+          const s = telemetry[i];
+          const x = plotX + (i - startIdx + (TELEMETRY_MAX - telemetry.length)) * stepX;
+          const bw = Math.max(1.5, stepX + 0.4);
+
+          if (s.hitstop > 0) {
+            ctx.fillStyle = COLORS.cyan;
+            ctx.fillRect(x, y0 + 5 + 2.5, bw, rowH - 5);
+          }
+          if (s.kick > 0.02) {
+            const kh = Math.max(2, s.kick * (rowH - 5));
+            ctx.fillStyle = COLORS.amber;
+            ctx.fillRect(x, y0 + 5 + rowH + (rowH - 2.5 - kh), bw, kh);
+          }
+          if (s.vel > 0.02) {
+            const vh = Math.max(2, s.vel * (rowH - 5));
+            ctx.fillStyle = COLORS.purple;
+            ctx.fillRect(x, y0 + 5 + rowH * 2 + (rowH - 2.5 - vh), bw, vh);
+          }
+          if (s.impact) {
+            ctx.fillStyle = COLORS.emerald;
+            ctx.fillRect(x - 1, y0 + 5 + rowH * 3 + 1, Math.max(3, bw), rowH - 2);
+          }
+        }
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // --------------------------------------------------------------------------
+      // 10. EVENT BINDINGS & CONFLICT-FREE KEYBOARD CONTRACT
+      // --------------------------------------------------------------------------
+      function bindClick(id, fn) {
+        const el = $(id);
+        if (el) {
+          el.addEventListener('click', () => {
+            fn();
+            el.blur();
+          });
+        }
+      }
+
+      function toggleHitstop() { state.hitstopEnabled = !state.hitstopEnabled; sfx.toggle(state.hitstopEnabled); syncUI(); }
+      function toggleShake() { state.shakeFlashEnabled = !state.shakeFlashEnabled; sfx.toggle(state.shakeFlashEnabled); syncUI(); }
+      function toggleAnticipation() { state.anticipationKbEnabled = !state.anticipationKbEnabled; sfx.toggle(state.anticipationKbEnabled); syncUI(); }
+      function toggleDebug() { state.debugOverlay = !state.debugOverlay; sfx.toggle(state.debugOverlay); syncUI(); }
+      function toggleSlowMo() { state.manualSlowMo = !state.manualSlowMo; sfx.toggle(state.manualSlowMo); syncUI(); }
+      function toggleViewport() { state.viewportMode = state.viewportMode === '16:9' ? '9:16' : '16:9'; sfx.toggle(true); syncUI(); }
+      function toggleCleanMode() { state.cleanMode = !state.cleanMode; syncUI(); }
+
+      bindClick('toggle-hitstop', toggleHitstop);
+      bindClick('toggle-shake', toggleShake);
+      bindClick('toggle-anticipation', toggleAnticipation);
+      bindClick('toggle-debug', toggleDebug);
+      bindClick('btn-slowmo', toggleSlowMo);
+      bindClick('btn-viewport', toggleViewport);
+      bindClick('btn-hide-ui', toggleCleanMode);
+      bindClick('restore-ui-btn', toggleCleanMode);
+      bindClick('btn-director-toggle', toggleDirector);
+      bindClick('btn-slash-now', () => { if (!director.active) manualInput.slashPressed = true; });
+      bindClick('btn-reset', () => {
+        if (director.active) loadDirectorTake();
+        else resetArena(false);
+      });
+      bindClick('btn-sound', () => {
+        state.soundEnabled = !state.soundEnabled;
+        syncUI();
+      });
+
+      const chkAutoSlow = $('chk-auto-slowmo');
+      if (chkAutoSlow) {
+        chkAutoSlow.addEventListener('change', (e) => {
+          director.autoSlowMo = e.target.checked;
+          if (!director.autoSlowMo) state.directorSlowMo = false;
+          syncUI();
+        });
+      }
+
+      const chkBanners = $('chk-stage-banners');
+      if (chkBanners) {
+        chkBanners.addEventListener('change', (e) => {
+          director.showBanners = e.target.checked;
+        });
+      }
+
+      document.querySelectorAll('.dir-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          startDirector(btn.getAttribute('data-dir'));
+          sfx.toggle(true);
+          btn.blur();
+        });
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.repeat) return;
+
+        switch (e.code) {
+          case 'KeyA':
+          case 'ArrowLeft':
+            if (!director.active) manualInput.left = true;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            if (!director.active) manualInput.right = true;
+            break;
+          case 'Space':
+          case 'KeyJ':
+            if (!director.active) manualInput.slashPressed = true;
+            break;
+          case 'Digit1': toggleHitstop(); break;
+          case 'Digit2': toggleShake(); break;
+          case 'Digit3': toggleAnticipation(); break;
+          case 'Digit4': toggleDebug(); break;
+          case 'Digit7': startDirector('zone1'); sfx.toggle(true); break;
+          case 'Digit8': startDirector('zone2'); sfx.toggle(true); break;
+          case 'Digit9': startDirector('zone3'); sfx.toggle(true); break;
+          case 'Digit0': startDirector('reel'); sfx.toggle(true); break;
+          case 'KeyP': toggleDirector(); break;
+          case 'KeyS': toggleSlowMo(); break;
+          case 'ShiftLeft':
+          case 'ShiftRight':
+            state.shiftHeld = true;
+            syncUI();
+            break;
+          case 'KeyV': toggleViewport(); break;
+          case 'KeyH': toggleCleanMode(); break;
+          case 'KeyR':
+            if (director.active) loadDirectorTake();
+            else resetArena(false);
+            break;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        switch (e.code) {
+          case 'KeyA':
+          case 'ArrowLeft':
+            manualInput.left = false;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            manualInput.right = false;
+            break;
+          case 'ShiftLeft':
+          case 'ShiftRight':
+            state.shiftHeld = false;
+            syncUI();
+            break;
+        }
+      });
+
+      // Touch controls
+      function bindTouch(id, downFn, upFn) {
+        const el = $(id);
+        if (!el) return;
+        const down = (e) => { e.preventDefault(); if (!director.active) downFn(); };
+        const up = (e) => { e.preventDefault(); upFn(); };
+        el.addEventListener('touchstart', down, { passive: false });
+        el.addEventListener('touchend', up, { passive: false });
+        el.addEventListener('touchcancel', up, { passive: false });
+        el.addEventListener('mousedown', down);
+        el.addEventListener('mouseup', up);
+        el.addEventListener('mouseleave', up);
+      }
+
+      bindTouch('btn-touch-left', () => (manualInput.left = true), () => (manualInput.left = false));
+      bindTouch('btn-touch-right', () => (manualInput.right = true), () => (manualInput.right = false));
+      bindTouch('btn-touch-slash', () => (manualInput.slashPressed = true), () => {});
+
+      // --------------------------------------------------------------------------
+      // 11. MAIN ANIMATION LOOP (Fixed-Timestep 120Hz Accumulator)
+      // --------------------------------------------------------------------------
+      let lastTime = 0;
+      let accumulator = 0;
+
+      function gameLoop(timestamp) {
+        try {
+          if (!lastTime) lastTime = timestamp;
+          const rawDt = Math.min((timestamp - lastTime) / 1000, 0.05);
+          lastTime = timestamp;
+
+          updateDirectorRealTime(rawDt);
+
+          const timeScale = isSlowMoActive() ? 0.25 : 1.0;
+          accumulator += rawDt * timeScale;
+
+          let steps = 0;
+          while (accumulator >= FIXED_DT && steps < 8) {
+            physicsStep();
+            accumulator -= FIXED_DT;
+            steps++;
+          }
+
+          updateVisualFX(rawDt);
+          render();
+        } catch (err) {
+          console.error('Combat Juice Studio loop error:', err);
+        }
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      function init() {
+        syncUI();
+        resizeStage();
+        resetArena(true);
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = init;
+    })();
+  </script>
+</body>
+</html>

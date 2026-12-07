@@ -1,0 +1,2242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Camera Tricks Explainer Studio (Episode 2)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #0b0f19;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Main broadcast stage frame */
+    #stage-container {
+      position: relative;
+      background: #0b0f19;
+      border-radius: 14px;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow:
+        0 0 0 1px rgba(15, 23, 42, 0.9),
+        0 24px 60px -12px rgba(0, 0, 0, 0.85),
+        0 0 40px -15px rgba(56, 189, 248, 0.16);
+      overflow: hidden;
+      flex-shrink: 0;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    #stage-container.slow-mo-active {
+      border-color: rgba(245, 158, 11, 0.7);
+      box-shadow:
+        0 0 0 1px rgba(245, 158, 11, 0.24),
+        0 24px 60px -12px rgba(0, 0, 0, 0.85),
+        0 0 48px -10px rgba(245, 158, 11, 0.28);
+    }
+
+    #stage-container.director-active {
+      border-color: rgba(16, 185, 129, 0.58);
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Custom subtle scrollbar */
+    .studio-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .studio-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .studio-scroll::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 999px;
+    }
+
+    /* Keycap badge */
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 19px;
+      padding: 0 5px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: #161f33;
+      border: 1px solid #334155;
+      border-bottom-width: 2px;
+      border-radius: 4px;
+    }
+
+    #slowmo-vignette {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 58%, rgba(245, 158, 11, 0.16) 100%);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    #stage-container.slow-mo-active #slowmo-vignette {
+      opacity: 1;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    .pulse-dot {
+      animation: pulseDot 1.3s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col md:flex-row w-screen h-screen overflow-hidden bg-[#0b0f19] text-slate-200">
+
+  <!-- LEFT CONTROL SIDEBAR (Hidden cleanly in Clean Recording Mode [H]) -->
+  <aside id="studio-sidebar" class="w-full md:w-[286px] max-h-[42vh] md:max-h-full bg-[#111827] border-b md:border-b-0 md:border-r border-slate-800 flex flex-col shrink-0 z-30">
+    <!-- Header -->
+    <div class="px-3.5 py-3 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-purple-400 shadow-[0_0_8px_#a855f7]"></span>
+        <div>
+          <h1 class="text-xs font-mono font-bold tracking-wider uppercase text-slate-100">Camera Studio</h1>
+          <p class="text-[10px] text-slate-400">Episode 2 • Camera Tricks</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-sound" type="button" title="Toggle Sound FX" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
+          <svg id="icon-sound-on" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/></svg>
+          <svg id="icon-sound-off" class="w-3.5 h-3.5 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/></svg>
+        </button>
+        <button id="btn-hide-ui" type="button" title="Clean Recording Mode (H)" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono text-slate-200 flex items-center gap-1 transition">
+          <span>CLEAN</span>
+          <span class="kbd">H</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable Controls -->
+    <div class="flex-1 overflow-y-auto studio-scroll p-3.5 space-y-3.5">
+
+      <!-- STAGE FORMAT & SPEED -->
+      <section class="space-y-1.5">
+        <div class="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-400">Stage &amp; Speed</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-viewport" type="button" class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs transition">
+            <span class="flex items-center gap-1.5">
+              <span id="viewport-label" class="font-mono font-bold text-sky-400">16:9</span>
+              <span id="viewport-sub" class="text-[10px] text-slate-400">YT</span>
+            </span>
+            <span class="kbd">V</span>
+          </button>
+          <button id="btn-slowmo" type="button" class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs transition">
+            <span id="slowmo-label" class="font-mono font-bold text-slate-200">1.00x</span>
+            <span class="kbd">S</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- AUTO-PLAY DIRECTOR MODE -->
+      <section class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <span id="director-dot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+            <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-200">Director Mode</span>
+          </div>
+          <button id="btn-director-toggle" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono font-semibold text-slate-300 flex items-center gap-1 transition">
+            <span id="director-toggle-text">OFF</span>
+            <span class="kbd">P</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-dir="zone1" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z1 Deadzone</span><span class="kbd">7</span>
+          </button>
+          <button data-dir="zone2" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z2 Damping</span><span class="kbd">8</span>
+          </button>
+          <button data-dir="zone3" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">
+            <span>Z3 Look-Ahead</span><span class="kbd">9</span>
+          </button>
+          <button data-dir="reel" class="dir-btn flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-emerald-300 transition">
+            <span>Full Reel</span><span class="kbd">0</span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between pt-1 border-t border-slate-800/80 text-[10px] text-slate-400">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-auto-slowmo" type="checkbox" checked class="accent-amber-400 rounded" />
+            <span>Auto Slow-Mo</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-stage-banners" type="checkbox" checked class="accent-sky-400 rounded" />
+            <span>Banners</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- CAMERA MECHANICS TOGGLES -->
+      <section class="space-y-2">
+        <div class="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-400">Camera Mechanics</div>
+
+        <!-- 1. Camera Deadzone -->
+        <button id="toggle-deadzone" type="button" class="w-full p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="dot-deadzone" class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Camera Deadzone</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="status-deadzone" class="text-[10px] font-mono font-bold text-purple-400">ON</span>
+            <span class="kbd">1</span>
+          </span>
+        </button>
+
+        <!-- 2. Smooth Damping (Lerp) -->
+        <button id="toggle-damping" type="button" class="w-full p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="dot-damping" class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Smooth Damping</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="status-damping" class="text-[10px] font-mono font-bold text-sky-400">ON</span>
+            <span class="kbd">2</span>
+          </span>
+        </button>
+
+        <!-- 3. Look-Ahead -->
+        <button id="toggle-lookahead" type="button" class="w-full p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="dot-lookahead" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Look-Ahead</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="status-lookahead" class="text-[10px] font-mono font-bold text-amber-400">ON</span>
+            <span class="kbd">3</span>
+          </span>
+        </button>
+
+        <!-- 4. Debug Overlay -->
+        <button id="toggle-debug" type="button" class="w-full p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 border border-slate-800 flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="dot-debug" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span class="text-xs font-semibold text-slate-100">Debug Overlay</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="status-debug" class="text-[10px] font-mono font-bold text-emerald-400">ON</span>
+            <span class="kbd">4</span>
+          </span>
+        </button>
+      </section>
+
+      <!-- SHOWCASE ZONE SELECTOR -->
+      <section class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-400">Manual Zone Select</span>
+          <button id="btn-reset" type="button" class="text-[10px] font-mono text-slate-400 hover:text-sky-300 flex items-center gap-1 transition">
+            <span>Reset</span><span class="kbd">R</span>
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-zone="0" class="zone-btn px-1.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">01 Steps</button>
+          <button data-zone="1" class="zone-btn px-1.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">02 Arena</button>
+          <button data-zone="2" class="zone-btn px-1.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] font-mono text-slate-300 transition">03 Hazard</button>
+        </div>
+      </section>
+
+      <!-- COMPACT SHORTCUT CHEAT SHEET -->
+      <section class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/80 text-[10px] text-slate-400 space-y-1">
+        <div class="text-[9px] font-mono uppercase tracking-wider text-slate-500 mb-1">Keyboard Shortcuts</div>
+        <div class="flex justify-between"><span>Move / Jump</span><span class="font-mono text-slate-300">A D / W Space</span></div>
+        <div class="flex justify-between"><span>Mechanics / Debug</span><span class="font-mono text-slate-300">1 2 3 4</span></div>
+        <div class="flex justify-between"><span>Slow-Mo (0.25x)</span><span class="font-mono text-slate-300">S / Hold Shift</span></div>
+        <div class="flex justify-between"><span>16:9-9:16 / Clean</span><span class="font-mono text-slate-300">V / H</span></div>
+        <div class="flex justify-between"><span>Director / Zones</span><span class="font-mono text-slate-300">P / 7 8 9 0</span></div>
+        <div class="flex justify-between"><span>Reset Zone</span><span class="font-mono text-slate-300">R</span></div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- MAIN STAGE AREA (ResizeObserver computes largest fitting 16:9 or 9:16 frame) -->
+  <main id="stage-area" class="relative flex-1 min-w-0 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-hidden bg-[#070a12]">
+
+    <!-- Restore UI button shown only in Clean Recording Mode -->
+    <button
+      id="restore-ui-btn"
+      type="button"
+      title="Show Studio Controls (H)"
+      class="hidden fixed top-3 right-3 z-40 items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300 backdrop-blur transition"
+    >
+      <span>STUDIO UI</span>
+      <span class="kbd">H</span>
+    </button>
+
+    <!-- BROADCAST RECORDING FRAME -->
+    <div id="stage-container">
+      <canvas id="game-canvas"></canvas>
+      <div id="slowmo-vignette"></div>
+
+      <!-- IN-STAGE COMPACT HUD PILLS -->
+      <div class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5 z-20">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div id="hud-deadzone" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-purple-400/45 backdrop-blur text-[10px] font-mono font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+            <span class="text-purple-300">DEADZONE</span>
+            <span id="hud-deadzone-val" class="text-slate-200">ON</span>
+          </div>
+          <div id="hud-damping" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-sky-400/45 backdrop-blur text-[10px] font-mono font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+            <span class="text-sky-300">LERP</span>
+            <span id="hud-damping-val" class="text-slate-200">ON</span>
+          </div>
+          <div id="hud-lookahead" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-amber-400/45 backdrop-blur text-[10px] font-mono font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            <span class="text-amber-300">LOOK-AHEAD</span>
+            <span id="hud-lookahead-val" class="text-slate-200">ON</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <div id="hud-director" class="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/85 border border-emerald-400/55 backdrop-blur text-[10px] font-mono font-bold text-emerald-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>
+            <span>DIRECTOR</span>
+          </div>
+          <div id="hud-speed" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 border border-slate-700 backdrop-blur text-[10px] font-mono font-semibold text-slate-300">
+            <span id="hud-speed-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+            <span id="hud-speed-val">1.00x</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TOUCH CONTROLS (Mobile / Tablet) -->
+      <div id="touch-controls" class="hidden absolute bottom-[84px] left-3 right-3 z-30 flex items-center justify-between pointer-events-none">
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <button id="btn-touch-left" type="button" class="w-11 h-11 rounded-xl bg-slate-900/80 border border-slate-700 active:bg-sky-500/30 text-slate-200 flex items-center justify-center backdrop-blur">◀</button>
+          <button id="btn-touch-right" type="button" class="w-11 h-11 rounded-xl bg-slate-900/80 border border-slate-700 active:bg-sky-500/30 text-slate-200 flex items-center justify-center backdrop-blur">▶</button>
+        </div>
+        <button id="btn-touch-jump" type="button" class="pointer-events-auto px-4 h-11 rounded-xl bg-sky-500/25 border border-sky-400/60 active:bg-sky-400/40 text-sky-200 font-mono text-xs font-bold backdrop-blur">
+          JUMP
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * CAMERA TRICKS EXPLAINER STUDIO (EPISODE 2)
+     * 120Hz Deterministic Physics + Deadzone, Exponential Smooth Damping (Lerp),
+     * Look-Ahead + Live Jitter Sparkline + Auto-Play Director Mode.
+     * ============================================================================
+     */
+    (function () {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+
+      // --------------------------------------------------------------------------
+      // 1. CONSTANTS, PALETTE & STUDIO STATE
+      // --------------------------------------------------------------------------
+      const FIXED_DT = 1 / 120; // Deterministic 120Hz physics step
+      const TELEMETRY_HEIGHT = 76;
+      const SPARKLINE_MAX = 200;
+
+      const COLORS = {
+        bg: '#0b0f19',
+        platformFill: '#151e30',
+        platformTop: '#334155',
+        platformBorder: '#24324a',
+        playerCore: '#f0f9ff',
+        playerGlow: '#38bdf8',
+        purple: '#a855f7',
+        cyan: '#38bdf8',
+        amber: '#f59e0b',
+        rose: '#f43f5e',
+        emerald: '#10b981',
+        slate: '#94a3b8',
+      };
+
+      const PHYSICS = {
+        gravity: 1750,
+        maxRunSpeed: 340,
+        hazardRunSpeed: 390,
+        groundAccel: 2800,
+        groundFriction: 2400,
+        airAccel: 1950,
+        airFriction: 320,
+        jumpVel: -600,
+        maxFallSpeed: 980,
+        fallDeathY: 740,
+      };
+
+      const state = {
+        deadzoneEnabled: true,
+        dampingEnabled: true,
+        lookAheadEnabled: true,
+        debugOverlay: true,
+        manualSlowMo: false,
+        shiftHeld: false,
+        directorSlowMo: false,
+        viewportMode: '16:9',
+        cleanMode: false,
+        soundEnabled: true,
+        currentZoneIndex: 0,
+        screenShake: 0,
+        deathFlash: 0,
+      };
+
+      function isSlowMoActive() {
+        return state.manualSlowMo || state.shiftHeld || state.directorSlowMo;
+      }
+
+      // --------------------------------------------------------------------------
+      // 2. THREE DEDICATED SHOWCASE ZONES
+      // --------------------------------------------------------------------------
+      const ZONES = [
+        // ZONE 01: Bumpy Steps (Deadzone Showcase)
+        {
+          id: 0,
+          code: '01 // BUMPY STEPS',
+          subtitle: 'Deadzone absorbs micro-hops so the horizon stays calm',
+          spawn: { x: 110, y: 386 },
+          runSpeed: PHYSICS.maxRunSpeed,
+          platforms: [
+            { x: 40, y: 420, w: 240, h: 52 },
+            { x: 280, y: 392, w: 130, h: 80, stepAccent: true },
+            { x: 410, y: 366, w: 130, h: 106, stepAccent: true },
+            { x: 540, y: 394, w: 130, h: 78, stepAccent: true },
+            // Small hop gap (670..750)
+            { x: 750, y: 418, w: 140, h: 54 },
+            { x: 890, y: 388, w: 130, h: 84, stepAccent: true },
+            // Small hop gap (1020..1100)
+            { x: 1100, y: 368, w: 140, h: 104, stepAccent: true },
+            { x: 1240, y: 400, w: 320, h: 72 },
+          ],
+          spikes: [],
+          finishX: 1470,
+        },
+
+        // ZONE 02: Reversal & Drop Arena (Smooth Damping / Lerp Showcase)
+        {
+          id: 1,
+          code: '02 // REVERSAL & DROP ARENA',
+          subtitle: 'Exponential Lerp eliminates harsh snaps on direction flips & drops',
+          spawn: { x: 240, y: 226 },
+          runSpeed: 365,
+          platforms: [
+            // Upper sprint deck
+            { x: 140, y: 260, w: 620, h: 36, cyanAccent: true },
+            // Left bumper wall
+            { x: 80, y: 160, w: 40, h: 320 },
+            // Lower landing runway
+            { x: 120, y: 450, w: 1160, h: 52 },
+            // Small elevation step on lower deck
+            { x: 880, y: 415, w: 130, h: 35 },
+          ],
+          spikes: [],
+          finishX: 1160,
+        },
+
+        // ZONE 03: High-Speed Hazard Run (Look-Ahead Showcase)
+        {
+          id: 2,
+          code: '03 // HIGH-SPEED HAZARD RUN',
+          subtitle: 'Look-Ahead expands forward sightline so hazards never ambush you',
+          spawn: { x: 130, y: 386 },
+          runSpeed: PHYSICS.hazardRunSpeed,
+          platforms: [
+            // Long fast runway
+            { x: 40, y: 420, w: 1580, h: 52 },
+            // Elevated hurdle platform after second spike
+            { x: 1140, y: 374, w: 90, h: 46, amberAccent: true },
+          ],
+          spikes: [
+            // First sudden spike cluster (x = 760..850)
+            { x: 760, y: 390, w: 30, h: 30 },
+            { x: 790, y: 390, w: 30, h: 30 },
+            { x: 820, y: 390, w: 30, h: 30 },
+            // Second spike right before elevated hurdle (x = 1080..1140)
+            { x: 1080, y: 390, w: 30, h: 30 },
+            { x: 1110, y: 390, w: 30, h: 30 },
+          ],
+          finishX: 1460,
+        },
+      ];
+
+      // Procedural distant architectural skyline pillars (deterministic seed)
+      const SKYLINE = [];
+      for (let i = -8; i < 48; i++) {
+        const seed = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+        SKYLINE.push({
+          x: i * 110,
+          w: 44 + Math.floor(seed * 48),
+          h: 120 + Math.floor(((seed * 7.3) % 1) * 240),
+          alpha: 0.045 + ((seed * 3.1) % 1) * 0.05,
+        });
+      }
+
+      // --------------------------------------------------------------------------
+      // 3. PLAYER, CAMERA, INPUTS, FX & TELEMETRY
+      // --------------------------------------------------------------------------
+      const player = {
+        x: 110,
+        y: 386,
+        w: 28,
+        h: 34,
+        vx: 0,
+        vy: 0,
+        facing: 1,
+        grounded: false,
+        wasGrounded: false,
+        coyoteMs: 0,
+        bufferMs: 0,
+        squashX: 1,
+        squashY: 1,
+        trail: [],
+        deadHidden: false,
+      };
+
+      const cam = {
+        x: 124,
+        y: 386,
+        prevX: 124,
+        prevY: 386,
+        vx: 0,
+        vy: 0,
+        prevVx: 0,
+        prevVy: 0,
+        // Deadzone box center (world space)
+        dzX: 124,
+        dzY: 386,
+        dzState: 'INSIDE', // 'INSIDE' | 'EDGE' | 'OFF'
+        dzEdgeHit: { left: 0, right: 0, top: 0, bottom: 0 },
+        // Look-Ahead & Lerp target
+        lookAheadCurrent: 0,
+        targetX: 124,
+        targetY: 386,
+        lerpLagPx: 0,
+        sightlinePx: 0,
+        jitterScore: 0,
+      };
+
+      const manualInput = { left: false, right: false, jumpHeld: false, jumpPressed: false };
+      const virtualInput = { left: false, right: false, jumpHeld: false, jumpPressed: false };
+
+      const particles = [];
+      const callouts = [];
+      const sparkline = []; // { val: 0..1, isBad: boolean }
+      let sparkTick = 0;
+
+      // --------------------------------------------------------------------------
+      // 4. DETERMINISTIC AUTO-PLAY DIRECTOR MODE
+      // --------------------------------------------------------------------------
+      const director = {
+        active: false,
+        mode: 'reel', // 'zone1' | 'zone2' | 'zone3' | 'reel'
+        autoSlowMo: true,
+        showBanners: true,
+        sequence: [],
+        seqIndex: 0,
+        phase: 'running', // 'running' | 'pause'
+        pauseTimer: 0,
+        postTimer: 0,
+        stepFlags: {},
+        subPhase: 0,
+        bannerText: '',
+        bannerTone: 'rose', // 'rose' | 'emerald'
+      };
+
+      const DIRECTOR_TAKES = {
+        z1_fail: {
+          zoneIndex: 0,
+          deadzone: false,
+          damping: false,
+          lookAhead: false,
+          banner: 'RAW CAMERA — VERTICAL JITTER',
+          tone: 'rose',
+        },
+        z1_pass: {
+          zoneIndex: 0,
+          deadzone: true,
+          damping: true,
+          lookAhead: false,
+          banner: 'DEADZONE ON — STEADY HORIZON',
+          tone: 'emerald',
+        },
+        z2_fail: {
+          zoneIndex: 1,
+          deadzone: true,
+          damping: false,
+          lookAhead: true,
+          banner: 'HARD LOCK — JARRING SNAPS',
+          tone: 'rose',
+        },
+        z2_pass: {
+          zoneIndex: 1,
+          deadzone: true,
+          damping: true,
+          lookAhead: true,
+          banner: 'SMOOTH DAMPING — SILKY GLIDE',
+          tone: 'emerald',
+        },
+        z3_fail: {
+          zoneIndex: 2,
+          deadzone: true,
+          damping: true,
+          lookAhead: false,
+          banner: 'CENTERED CAM — BLIND COLLISION',
+          tone: 'rose',
+        },
+        z3_pass: {
+          zoneIndex: 2,
+          deadzone: true,
+          damping: true,
+          lookAhead: true,
+          banner: 'LOOK-AHEAD ON — EARLY SIGHTLINE',
+          tone: 'emerald',
+        },
+      };
+
+      function getDirectorSequence(mode) {
+        if (mode === 'zone1') return ['z1_fail', 'z1_pass'];
+        if (mode === 'zone2') return ['z2_fail', 'z2_pass'];
+        if (mode === 'zone3') return ['z3_fail', 'z3_pass'];
+        return ['z1_fail', 'z1_pass', 'z2_fail', 'z2_pass', 'z3_fail', 'z3_pass'];
+      }
+
+      function startDirector(mode) {
+        director.active = true;
+        director.mode = mode || director.mode || 'reel';
+        director.sequence = getDirectorSequence(director.mode);
+        director.seqIndex = 0;
+        state.debugOverlay = true;
+        loadDirectorTake();
+        syncUI();
+      }
+
+      function stopDirector() {
+        director.active = false;
+        state.directorSlowMo = false;
+        player.deadHidden = false;
+        virtualInput.left = false;
+        virtualInput.right = false;
+        virtualInput.jumpHeld = false;
+        virtualInput.jumpPressed = false;
+        syncUI();
+      }
+
+      function toggleDirector() {
+        if (director.active) stopDirector();
+        else startDirector(director.mode);
+        sfx.toggle(director.active);
+      }
+
+      function loadDirectorTake() {
+        const key = director.sequence[director.seqIndex];
+        const take = DIRECTOR_TAKES[key];
+        if (!take) return;
+
+        state.deadzoneEnabled = take.deadzone;
+        state.dampingEnabled = take.damping;
+        state.lookAheadEnabled = take.lookAhead;
+        state.directorSlowMo = false;
+
+        loadZone(take.zoneIndex, true);
+
+        director.phase = 'running';
+        director.pauseTimer = 0;
+        director.postTimer = 0;
+        director.stepFlags = {};
+        director.subPhase = 0;
+        director.bannerText = take.banner;
+        director.bannerTone = take.tone;
+
+        virtualInput.left = false;
+        virtualInput.right = false;
+        virtualInput.jumpHeld = false;
+        virtualInput.jumpPressed = false;
+
+        syncUI();
+      }
+
+      function triggerDirectorPause() {
+        if (director.phase === 'pause') return;
+        director.phase = 'pause';
+        director.pauseTimer = 1.0; // Clean 1.0s pause between Fail and Success
+        state.directorSlowMo = false;
+        virtualInput.left = false;
+        virtualInput.right = false;
+        virtualInput.jumpHeld = false;
+        virtualInput.jumpPressed = false;
+        syncUI();
+      }
+
+      function stepDirectorBeforePhysics() {
+        if (!director.active) return;
+
+        const key = director.sequence[director.seqIndex];
+        virtualInput.jumpPressed = false;
+
+        if (director.phase === 'pause') {
+          virtualInput.left = false;
+          virtualInput.right = false;
+          virtualInput.jumpHeld = false;
+          return;
+        }
+
+        // --- ZONE 01: BUMPY STEPS (Deadzone Fail vs Pass) ---
+        if (key === 'z1_fail' || key === 'z1_pass') {
+          virtualInput.left = false;
+          virtualInput.right = true;
+          virtualInput.jumpHeld = !player.grounded;
+
+          // Deterministic hops over steps and small gaps
+          const jumpTriggers = [
+            { id: 'j1', x: 235 },
+            { id: 'j2', x: 365 },
+            { id: 'j3', x: 635 },
+            { id: 'j4', x: 845 },
+            { id: 'j5', x: 985 },
+          ];
+          for (const jt of jumpTriggers) {
+            if (!director.stepFlags[jt.id] && player.x >= jt.x && player.grounded) {
+              director.stepFlags[jt.id] = true;
+              virtualInput.jumpPressed = true;
+              virtualInput.jumpHeld = true;
+            }
+          }
+
+          if (player.x >= 1340) {
+            virtualInput.right = false;
+            director.postTimer += FIXED_DT;
+            if (director.postTimer >= 0.45) {
+              triggerDirectorPause();
+            }
+          }
+        }
+
+        // --- ZONE 02: REVERSAL & DROP ARENA (Smooth Damping Fail vs Pass) ---
+        else if (key === 'z2_fail' || key === 'z2_pass') {
+          // subPhase 0: sprint right to x = 640
+          // subPhase 1: abrupt reversal sprint left to x = 250 (auto slow-mo in Pass 2)
+          // subPhase 2: reverse right, sprint off upper ledge (x = 760), drop to lower deck, dash to x = 1040
+          if (director.subPhase === 0) {
+            virtualInput.right = true;
+            virtualInput.left = false;
+            if (player.x >= 635) {
+              director.subPhase = 1;
+              if (key === 'z2_pass' && director.autoSlowMo) {
+                state.directorSlowMo = true;
+                syncUI();
+              }
+              spawnCallout(
+                player.x + player.w / 2,
+                player.y - 20,
+                key === 'z2_fail' ? 'SNAP!' : 'SMOOTH REVERSAL',
+                key === 'z2_fail' ? COLORS.rose : COLORS.cyan
+              );
+            }
+          } else if (director.subPhase === 1) {
+            virtualInput.right = false;
+            virtualInput.left = true;
+            if (player.x <= 460 && state.directorSlowMo) {
+              state.directorSlowMo = false;
+              syncUI();
+            }
+            if (player.x <= 265) {
+              director.subPhase = 2;
+              spawnCallout(
+                player.x + player.w / 2,
+                player.y - 20,
+                key === 'z2_fail' ? 'HARSH SNAP!' : 'ELASTIC GLIDE',
+                key === 'z2_fail' ? COLORS.rose : COLORS.cyan
+              );
+            }
+          } else if (director.subPhase === 2) {
+            virtualInput.left = false;
+            virtualInput.right = true;
+
+            // Highlight the ledge drop in Pass 2
+            if (key === 'z2_pass' && director.autoSlowMo && player.x >= 750 && !player.grounded && player.vy > 120) {
+              if (!state.directorSlowMo) {
+                state.directorSlowMo = true;
+                syncUI();
+              }
+            }
+            if (player.grounded && player.y > 400 && state.directorSlowMo) {
+              state.directorSlowMo = false;
+              syncUI();
+            }
+
+            // Small hop onto lower step
+            if (!director.stepFlags.dropHop && player.grounded && player.y > 400 && player.x >= 835) {
+              director.stepFlags.dropHop = true;
+              virtualInput.jumpPressed = true;
+              virtualInput.jumpHeld = true;
+            }
+
+            if (player.x >= 1060) {
+              virtualInput.right = false;
+              director.postTimer += FIXED_DT;
+              if (director.postTimer >= 0.45) {
+                triggerDirectorPause();
+              }
+            }
+          }
+        }
+
+        // --- ZONE 03: HIGH-SPEED HAZARD RUN (Look-Ahead Fail vs Pass) ---
+        else if (key === 'z3_fail' || key === 'z3_pass') {
+          virtualInput.left = false;
+          virtualInput.right = true;
+          virtualInput.jumpHeld = !player.grounded;
+
+          if (key === 'z3_fail') {
+            // Centered camera: obstacle enters view too late -> player reacts way too late and hits spikes
+            if (!director.stepFlags.latePanic && player.x >= 725) {
+              director.stepFlags.latePanic = true;
+              spawnCallout(player.x + player.w / 2, player.y - 22, 'TOO LATE!', COLORS.rose);
+            }
+          } else {
+            // Look-Ahead ON: auto slow-mo highlights expanded sightline well before the spike pit
+            if (director.autoSlowMo && player.x >= 520 && player.x <= 695) {
+              if (!state.directorSlowMo) {
+                state.directorSlowMo = true;
+                syncUI();
+                spawnCallout(player.x + player.w / 2, player.y - 22, 'HAZARD SPOTTED EARLY', COLORS.amber);
+              }
+            } else if (player.x > 730 && state.directorSlowMo) {
+              state.directorSlowMo = false;
+              syncUI();
+            }
+
+            // Clean jump over first spike pit
+            if (!director.stepFlags.clear1 && player.x >= 680 && player.grounded) {
+              director.stepFlags.clear1 = true;
+              virtualInput.jumpPressed = true;
+              virtualInput.jumpHeld = true;
+            }
+
+            // Clean jump over second spike & elevated hurdle
+            if (!director.stepFlags.clear2 && player.x >= 1015 && player.grounded) {
+              director.stepFlags.clear2 = true;
+              virtualInput.jumpPressed = true;
+              virtualInput.jumpHeld = true;
+            }
+
+            if (player.x >= 1330) {
+              virtualInput.right = false;
+              director.postTimer += FIXED_DT;
+              if (director.postTimer >= 0.45) {
+                triggerDirectorPause();
+              }
+            }
+          }
+        }
+      }
+
+      function updateDirectorRealTime(rawDt) {
+        if (!director.active) return;
+        if (director.phase === 'pause') {
+          director.pauseTimer -= rawDt;
+          if (director.pauseTimer <= 0) {
+            director.seqIndex = (director.seqIndex + 1) % director.sequence.length;
+            loadDirectorTake();
+          }
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 5. WEB AUDIO SYNTH (Zero External Files)
+      // --------------------------------------------------------------------------
+      let audioCtx = null;
+
+      function playTone(f1, f2, dur, type = 'sine', gainVal = 0.06) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (!audioCtx) return;
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          const now = audioCtx.currentTime;
+          osc.type = type;
+          osc.frequency.setValueAtTime(f1, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, f2), now + dur);
+          g.gain.setValueAtTime(gainVal, now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        } catch (e) {
+          // Safe fallback before user interaction
+        }
+      }
+
+      const sfx = {
+        jump: () => playTone(270, 540, 0.09, 'triangle', 0.06),
+        hit: () => playTone(160, 48, 0.22, 'sawtooth', 0.09),
+        toggle: (on) => playTone(on ? 440 : 300, on ? 640 : 220, 0.06, 'sine', 0.04),
+      };
+
+      // --------------------------------------------------------------------------
+      // 6. RESPONSIVE STAGE & RESIZE OBSERVER (16:9 / 9:16 + DPR)
+      // --------------------------------------------------------------------------
+      const stageArea = $('stage-area');
+      const stageContainer = $('stage-container');
+      const canvas = $('game-canvas');
+      const ctx = canvas ? canvas.getContext('2d') : null;
+      const sidebar = $('studio-sidebar');
+      const restoreUiBtn = $('restore-ui-btn');
+      const touchControls = $('touch-controls');
+
+      let stageWidth = 800;
+      let stageHeight = 450;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resizeStage() {
+        if (!stageArea || !stageContainer || !canvas) return;
+        const rect = stageArea.getBoundingClientRect();
+        const pad = state.cleanMode ? 12 : 20;
+        const availW = Math.max(200, rect.width - pad * 2);
+        const availH = Math.max(200, rect.height - pad * 2);
+
+        const targetRatio = state.viewportMode === '16:9' ? (16 / 9) : (9 / 16);
+
+        let w = availW;
+        let h = w / targetRatio;
+        if (h > availH) {
+          h = availH;
+          w = h * targetRatio;
+        }
+
+        stageWidth = Math.max(180, Math.floor(w));
+        stageHeight = Math.max(180, Math.floor(h));
+
+        stageContainer.style.width = stageWidth + 'px';
+        stageContainer.style.height = stageHeight + 'px';
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(stageWidth * dpr);
+        canvas.height = Math.round(stageHeight * dpr);
+
+        if (touchControls && ('ontouchstart' in window || navigator.maxTouchPoints > 0)) {
+          touchControls.classList.remove('hidden');
+        }
+      }
+
+      if (typeof ResizeObserver !== 'undefined' && stageArea) {
+        const ro = new ResizeObserver(() => resizeStage());
+        ro.observe(stageArea);
+      }
+      window.addEventListener('resize', resizeStage);
+
+      // --------------------------------------------------------------------------
+      // 7. UI SYNC
+      // --------------------------------------------------------------------------
+      function setText(id, text) {
+        const el = $(id);
+        if (el) el.textContent = text;
+      }
+
+      function syncUI() {
+        const slowMo = isSlowMoActive();
+
+        // In-stage HUD pills
+        const hDz = $('hud-deadzone');
+        if (hDz) {
+          hDz.style.opacity = state.deadzoneEnabled ? '1' : '0.4';
+          setText('hud-deadzone-val', state.deadzoneEnabled ? 'ON' : 'OFF');
+        }
+        const hDp = $('hud-damping');
+        if (hDp) {
+          hDp.style.opacity = state.dampingEnabled ? '1' : '0.4';
+          setText('hud-damping-val', state.dampingEnabled ? 'ON' : 'OFF');
+        }
+        const hLa = $('hud-lookahead');
+        if (hLa) {
+          hLa.style.opacity = state.lookAheadEnabled ? '1' : '0.4';
+          setText('hud-lookahead-val', state.lookAheadEnabled ? 'ON' : 'OFF');
+        }
+
+        // Stage container border highlight
+        if (stageContainer) {
+          stageContainer.classList.toggle('slow-mo-active', slowMo);
+          stageContainer.classList.toggle('director-active', director.active && !slowMo);
+        }
+
+        // Speed pill
+        setText('hud-speed-val', slowMo ? '0.25x SLOW' : '1.00x');
+        const hSp = $('hud-speed');
+        const hSpDot = $('hud-speed-dot');
+        if (hSp && hSpDot) {
+          hSp.style.borderColor = slowMo ? 'rgba(245,158,11,0.68)' : 'rgba(51,65,85,0.85)';
+          hSp.style.color = slowMo ? '#fcd34d' : '#cbd5e1';
+          hSpDot.className = slowMo
+            ? 'w-1.5 h-1.5 rounded-full bg-amber-400 pulse-dot'
+            : 'w-1.5 h-1.5 rounded-full bg-slate-400';
+        }
+
+        // Director Mode UI
+        const hDir = $('hud-director');
+        if (hDir) {
+          hDir.classList.toggle('hidden', !director.active);
+          hDir.classList.toggle('flex', director.active);
+        }
+        const dDot = $('director-dot');
+        if (dDot) {
+          dDot.className = director.active
+            ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981] pulse-dot'
+            : 'w-2 h-2 rounded-full bg-slate-600';
+        }
+        setText('director-toggle-text', director.active ? 'ON' : 'OFF');
+
+        document.querySelectorAll('.dir-btn').forEach((btn) => {
+          const active = director.active && btn.getAttribute('data-dir') === director.mode;
+          btn.style.borderColor = active ? 'rgba(16, 185, 129, 0.75)' : 'rgb(30, 41, 59)';
+          btn.style.backgroundColor = active ? 'rgba(16, 185, 129, 0.14)' : 'rgba(2, 6, 23, 0.7)';
+        });
+
+        document.querySelectorAll('.zone-btn').forEach((btn) => {
+          const idx = parseInt(btn.getAttribute('data-zone'), 10);
+          const isCur = idx === state.currentZoneIndex;
+          btn.style.borderColor = isCur ? 'rgba(56, 189, 248, 0.65)' : 'rgb(30, 41, 59)';
+          btn.style.color = isCur ? '#7dd3fc' : '#cbd5e1';
+        });
+
+        // Sidebar toggles
+        updateToggle('deadzone', state.deadzoneEnabled, 'bg-purple-400', 'text-purple-400');
+        updateToggle('damping', state.dampingEnabled, 'bg-sky-400', 'text-sky-400');
+        updateToggle('lookahead', state.lookAheadEnabled, 'bg-amber-400', 'text-amber-400');
+        updateToggle('debug', state.debugOverlay, 'bg-emerald-400', 'text-emerald-400');
+
+        setText('viewport-label', state.viewportMode);
+        setText('viewport-sub', state.viewportMode === '16:9' ? 'YT' : 'SHORTS');
+        const sLbl = $('slowmo-label');
+        if (sLbl) {
+          sLbl.textContent = slowMo ? '0.25x' : '1.00x';
+          sLbl.className = slowMo ? 'font-mono font-bold text-amber-400' : 'font-mono font-bold text-slate-200';
+        }
+
+        // Clean mode
+        if (sidebar) sidebar.classList.toggle('hidden', state.cleanMode);
+        if (restoreUiBtn) {
+          restoreUiBtn.classList.toggle('hidden', !state.cleanMode);
+          restoreUiBtn.classList.toggle('flex', state.cleanMode);
+        }
+
+        // Sound icons
+        const sOn = $('icon-sound-on');
+        const sOff = $('icon-sound-off');
+        if (sOn && sOff) {
+          sOn.classList.toggle('hidden', !state.soundEnabled);
+          sOff.classList.toggle('hidden', state.soundEnabled);
+        }
+
+        requestAnimationFrame(resizeStage);
+      }
+
+      function updateToggle(id, isOn, onDot, onText) {
+        const dot = $(`dot-${id}`);
+        const status = $(`status-${id}`);
+        if (dot) dot.className = `w-2.5 h-2.5 rounded-full ${isOn ? onDot : 'bg-slate-600'}`;
+        if (status) {
+          status.textContent = isOn ? 'ON' : 'OFF';
+          status.className = `text-[10px] font-mono font-bold ${isOn ? onText : 'text-slate-500'}`;
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 8. PARTICLES & CALLOUTS
+      // --------------------------------------------------------------------------
+      function spawnParticles(x, y, color, count = 14, speed = 180) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const m = (0.25 + Math.random() * 0.85) * speed;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(a) * m,
+            vy: Math.sin(a) * m - 50,
+            size: 2 + Math.random() * 3.5,
+            color,
+            life: 0.45 + Math.random() * 0.3,
+            maxLife: 0.75,
+          });
+        }
+      }
+
+      function spawnCallout(x, y, text, color) {
+        callouts.push({
+          x,
+          y,
+          text,
+          color,
+          life: 1.25,
+          maxLife: 1.25,
+          vy: -34,
+        });
+      }
+
+      // --------------------------------------------------------------------------
+      // 9. ZONE LOADING & 120Hz DETERMINISTIC PHYSICS + CAMERA SYSTEM
+      // --------------------------------------------------------------------------
+      function getCurrentZone() {
+        return ZONES[state.currentZoneIndex] || ZONES[0];
+      }
+
+      function getWorldScale() {
+        const viewH = Math.max(120, stageHeight - TELEMETRY_HEIGHT);
+        const raw = state.viewportMode === '16:9'
+          ? Math.min(stageWidth / 880, viewH / 460)
+          : Math.min(stageWidth / 430, viewH / 560);
+        return Math.max(0.48, Math.min(1.5, raw));
+      }
+
+      function getDeadzoneHalfSize() {
+        return state.viewportMode === '16:9'
+          ? { hw: 62, hh: 66 }
+          : { hw: 44, hh: 66 };
+      }
+
+      function getLookAheadDistance() {
+        return state.viewportMode === '16:9' ? 160 : 108;
+      }
+
+      function loadZone(zoneIndex, snapCamera = true) {
+        state.currentZoneIndex = Math.max(0, Math.min(ZONES.length - 1, zoneIndex));
+        const z = getCurrentZone();
+
+        player.x = z.spawn.x;
+        player.y = z.spawn.y;
+        player.vx = 0;
+        player.vy = 0;
+        player.facing = 1;
+        player.grounded = true;
+        player.wasGrounded = true;
+        player.coyoteMs = 0;
+        player.bufferMs = 0;
+        player.squashX = 1;
+        player.squashY = 1;
+        player.trail = [];
+        player.deadHidden = false;
+
+        const pcx = player.x + player.w / 2;
+        const pcy = player.y + player.h / 2;
+        const la = state.lookAheadEnabled ? getLookAheadDistance() : 0;
+
+        if (snapCamera) {
+          cam.dzX = pcx;
+          cam.dzY = pcy - 18;
+          cam.lookAheadCurrent = la;
+          cam.targetX = cam.dzX + la;
+          cam.targetY = cam.dzY;
+          cam.x = cam.targetX;
+          cam.y = cam.targetY;
+          cam.prevX = cam.x;
+          cam.prevY = cam.y;
+          cam.vx = 0;
+          cam.vy = 0;
+          cam.prevVx = 0;
+          cam.prevVy = 0;
+          cam.lerpLagPx = 0;
+          cam.jitterScore = 0;
+        }
+
+        syncUI();
+      }
+
+      function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+        return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+      }
+
+      function physicsStep() {
+        const dt = FIXED_DT;
+        const dtMs = dt * 1000;
+        const zone = getCurrentZone();
+
+        if (director.active) {
+          stepDirectorBeforePhysics();
+        }
+
+        const activeInput = director.active ? virtualInput : manualInput;
+
+        if (!player.deadHidden) {
+          // Horizontal movement
+          const moveDir = (activeInput.right ? 1 : 0) - (activeInput.left ? 1 : 0);
+          const maxSpd = zone.runSpeed || PHYSICS.maxRunSpeed;
+
+          if (moveDir !== 0) {
+            player.facing = moveDir;
+            const accel = player.grounded ? PHYSICS.groundAccel : PHYSICS.airAccel;
+            player.vx += moveDir * accel * dt;
+            if (Math.abs(player.vx) > maxSpd) {
+              player.vx = Math.sign(player.vx) * maxSpd;
+            }
+          } else {
+            const decel = player.grounded ? PHYSICS.groundFriction : PHYSICS.airFriction;
+            if (Math.abs(player.vx) <= decel * dt) player.vx = 0;
+            else player.vx -= Math.sign(player.vx) * decel * dt;
+          }
+
+          // Helpful internal coyote/buffer so manual play feels crisp
+          if (player.grounded) player.coyoteMs = 90;
+          else player.coyoteMs = Math.max(0, player.coyoteMs - dtMs);
+
+          if (activeInput.jumpPressed) {
+            activeInput.jumpPressed = false;
+            player.bufferMs = 100;
+          } else {
+            player.bufferMs = Math.max(0, player.bufferMs - dtMs);
+          }
+
+          if (player.bufferMs > 0 && player.coyoteMs > 0) {
+            player.vy = PHYSICS.jumpVel;
+            player.grounded = false;
+            player.coyoteMs = 0;
+            player.bufferMs = 0;
+            player.squashX = 0.78;
+            player.squashY = 1.24;
+            spawnParticles(player.x + player.w / 2, player.y + player.h, COLORS.cyan, 8, 120);
+            sfx.jump();
+          }
+
+          // Variable jump height
+          if (!activeInput.jumpHeld && player.vy < -200) {
+            player.vy *= Math.pow(0.55, dt * 12);
+          }
+
+          // Gravity
+          player.vy = Math.min(PHYSICS.maxFallSpeed, player.vy + PHYSICS.gravity * dt);
+
+          // Move X & resolve collisions
+          player.x += player.vx * dt;
+          if (player.x < 44) {
+            player.x = 44;
+            player.vx = 0;
+          }
+          for (const p of zone.platforms) {
+            if (rectOverlap(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+              if (player.vx > 0) {
+                player.x = p.x - player.w;
+                player.vx = 0;
+              } else if (player.vx < 0) {
+                player.x = p.x + p.w;
+                player.vx = 0;
+              }
+            }
+          }
+
+          // Move Y & resolve collisions
+          player.wasGrounded = player.grounded;
+          player.y += player.vy * dt;
+          player.grounded = false;
+          for (const p of zone.platforms) {
+            if (rectOverlap(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+              if (player.vy >= 0) {
+                player.y = p.y - player.h;
+                player.vy = 0;
+                player.grounded = true;
+              } else if (player.vy < 0) {
+                player.y = p.y + p.h;
+                player.vy = 0;
+              }
+            }
+          }
+
+          if (!player.wasGrounded && player.grounded) {
+            player.squashX = 1.22;
+            player.squashY = 0.80;
+            spawnParticles(player.x + player.w / 2, player.y + player.h, '#64748b', 5, 75);
+          }
+
+          // Spike hazard check (Zone 03)
+          for (const s of zone.spikes) {
+            if (rectOverlap(player.x, player.y, player.w, player.h, s.x + 4, s.y + 5, s.w - 8, s.h - 5)) {
+              spawnParticles(player.x + player.w / 2, player.y + player.h / 2, COLORS.rose, 28, 250);
+              spawnCallout(player.x + player.w / 2, player.y - 22, 'BLIND COLLISION!', COLORS.rose);
+              state.screenShake = 11;
+              state.deathFlash = 0.65;
+              sfx.hit();
+
+              if (director.active) {
+                player.deadHidden = true;
+                triggerDirectorPause();
+              } else {
+                loadZone(state.currentZoneIndex, true);
+              }
+              break;
+            }
+          }
+
+          // Pit fall or manual loop end
+          if (player.y > PHYSICS.fallDeathY || (!director.active && player.x > zone.finishX)) {
+            loadZone(state.currentZoneIndex, true);
+          }
+
+          // Motion trail
+          if (Math.hypot(player.vx, player.vy) > 140 && sparkTick % 2 === 0) {
+            player.trail.push({ x: player.x, y: player.y, alpha: 0.35 });
+            if (player.trail.length > 8) player.trail.shift();
+          }
+          for (let i = player.trail.length - 1; i >= 0; i--) {
+            player.trail[i].alpha -= dt * 2.5;
+            if (player.trail[i].alpha <= 0) player.trail.splice(i, 1);
+          }
+        }
+
+        // --- CAMERA SYSTEM UPDATE (Deadzone -> Look-Ahead -> Smooth Damping) ---
+        updateCameraPhysics(dt);
+      }
+
+      function updateCameraPhysics(dt) {
+        const pcx = player.x + player.w / 2;
+        const pcy = player.y + player.h / 2;
+
+        // Decay deadzone edge highlight timers
+        cam.dzEdgeHit.left = Math.max(0, cam.dzEdgeHit.left - dt * 5);
+        cam.dzEdgeHit.right = Math.max(0, cam.dzEdgeHit.right - dt * 5);
+        cam.dzEdgeHit.top = Math.max(0, cam.dzEdgeHit.top - dt * 5);
+        cam.dzEdgeHit.bottom = Math.max(0, cam.dzEdgeHit.bottom - dt * 5);
+
+        // 1. Deadzone Box
+        if (!state.deadzoneEnabled) {
+          cam.dzX = pcx;
+          cam.dzY = pcy - 18;
+          cam.dzState = 'OFF';
+        } else {
+          const { hw, hh } = getDeadzoneHalfSize();
+          let hitEdge = false;
+
+          if (pcx > cam.dzX + hw) {
+            cam.dzX = pcx - hw;
+            cam.dzEdgeHit.right = 1;
+            hitEdge = true;
+          } else if (pcx < cam.dzX - hw) {
+            cam.dzX = pcx + hw;
+            cam.dzEdgeHit.left = 1;
+            hitEdge = true;
+          }
+
+          if (pcy > cam.dzY + hh) {
+            cam.dzY = pcy - hh;
+            cam.dzEdgeHit.bottom = 1;
+            hitEdge = true;
+          } else if (pcy < cam.dzY - hh) {
+            cam.dzY = pcy + hh;
+            cam.dzEdgeHit.top = 1;
+            hitEdge = true;
+          }
+
+          cam.dzState = hitEdge ? 'EDGE' : 'INSIDE';
+        }
+
+        // 2. Look-Ahead Offset
+        const targetLA = state.lookAheadEnabled ? player.facing * getLookAheadDistance() : 0;
+        if (state.dampingEnabled) {
+          // Smoothly shift look-ahead target vector
+          const laAlpha = 1 - Math.exp(-5.5 * dt);
+          cam.lookAheadCurrent += (targetLA - cam.lookAheadCurrent) * laAlpha;
+        } else {
+          // Instantaneous snap when Smooth Damping is OFF (demonstrates jarring camera snaps)
+          cam.lookAheadCurrent = targetLA;
+        }
+
+        cam.targetX = cam.dzX + cam.lookAheadCurrent;
+        cam.targetY = cam.dzY;
+
+        // 3. Smooth Damping (Frame-rate-independent exponential Lerp)
+        cam.prevX = cam.x;
+        cam.prevY = cam.y;
+        cam.prevVx = cam.vx;
+        cam.prevVy = cam.vy;
+
+        if (state.dampingEnabled) {
+          const lambdaX = 6.2;
+          const lambdaY = 5.4;
+          cam.x += (cam.targetX - cam.x) * (1 - Math.exp(-lambdaX * dt));
+          cam.y += (cam.targetY - cam.y) * (1 - Math.exp(-lambdaY * dt));
+        } else {
+          cam.x = cam.targetX;
+          cam.y = cam.targetY;
+        }
+
+        cam.vx = (cam.x - cam.prevX) / dt;
+        cam.vy = (cam.y - cam.prevY) / dt;
+        cam.lerpLagPx = Math.hypot(cam.targetX - cam.x, cam.targetY - cam.y);
+
+        // Compute forward sightline distance in world pixels
+        const scale = getWorldScale();
+        const halfViewW = (stageWidth / 2) / scale;
+        const rightEdgeWorldX = cam.x + halfViewW;
+        const leftEdgeWorldX = cam.x - halfViewW;
+        cam.sightlinePx = player.facing >= 0
+          ? Math.max(0, rightEdgeWorldX - pcx)
+          : Math.max(0, pcx - leftEdgeWorldX);
+
+        // Compute Camera Jitter / Harshness score for sparkline
+        const dvx = Math.abs(cam.vx - cam.prevVx);
+        const dvy = Math.abs(cam.vy - cam.prevVy);
+        const rawSpike = (Math.abs(cam.vy) * 0.0014) + ((dvx + dvy) * 0.00045);
+        cam.jitterScore = Math.max(rawSpike, cam.jitterScore * 0.90);
+
+        // Push sparkline at 60Hz (every 2nd 120Hz step)
+        sparkTick++;
+        if (sparkTick >= 2) {
+          sparkTick = 0;
+          const clamped = Math.min(1, cam.jitterScore);
+          const isBad = (!state.deadzoneEnabled && clamped > 0.22) ||
+                        (!state.dampingEnabled && clamped > 0.28) ||
+                        clamped > 0.45;
+          sparkline.push({ val: clamped, isBad });
+          if (sparkline.length > SPARKLINE_MAX) sparkline.shift();
+        }
+      }
+
+      function updateVisualFX(rawDt) {
+        const dt = Math.min(rawDt, 0.05);
+        const fxDt = dt * (isSlowMoActive() ? 0.35 : 1.0);
+
+        if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 30);
+        if (state.deathFlash > 0) state.deathFlash = Math.max(0, state.deathFlash - dt * 2.5);
+
+        player.squashX += (1 - player.squashX) * Math.min(1, dt * 14);
+        player.squashY += (1 - player.squashY) * Math.min(1, dt * 14);
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * fxDt;
+          pt.y += pt.vy * fxDt;
+          pt.vy += 450 * fxDt;
+          pt.life -= fxDt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+
+        const cDt = dt * (isSlowMoActive() ? 0.6 : 1.0);
+        for (let i = callouts.length - 1; i >= 0; i--) {
+          const c = callouts[i];
+          c.y += c.vy * cDt;
+          c.vy *= Math.pow(0.25, cDt);
+          c.life -= cDt;
+          if (c.life <= 0) callouts.splice(i, 1);
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 10. RENDERING ENGINE
+      // --------------------------------------------------------------------------
+      function render() {
+        if (!ctx) return;
+
+        // Apply crisp DPR transform
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const W = stageWidth;
+        const H = stageHeight;
+        const viewH = H - TELEMETRY_HEIGHT;
+        const scale = getWorldScale();
+        const zone = getCurrentZone();
+
+        // Clear background
+        ctx.fillStyle = COLORS.bg;
+        ctx.fillRect(0, 0, W, H);
+
+        const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake : 0;
+        const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake : 0;
+
+        // Clip to main stage viewport above telemetry bar
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, W, viewH);
+        ctx.clip();
+
+        // 1. Parallax Distant Skyline & Horizon Line (makes vertical jitter unmistakable)
+        drawParallaxSkyline(W, viewH, scale);
+
+        // 2. World Space Transform
+        ctx.save();
+        ctx.translate(W / 2 + shakeX, viewH * 0.54 + shakeY);
+        ctx.scale(scale, scale);
+        ctx.translate(-cam.x, -cam.y);
+
+        drawWorldGrid(W, viewH, scale);
+        drawZoneHeader(zone);
+        drawPlatforms(zone);
+        drawSpikes(zone);
+
+        if (!player.deadHidden) {
+          drawPlayer();
+        }
+
+        // Camera Debug Visualizers (Deadzone Box, Look-Ahead Arrow & Sightline, Lerp Tether)
+        if (state.debugOverlay) {
+          drawCameraDebugOverlay(W, scale);
+        }
+
+        drawParticles();
+        drawCallouts();
+
+        ctx.restore(); // End world transform
+
+        // Elevation ticks along left edge of viewport (screen-space vertical reference)
+        drawElevationTicks(viewH, scale);
+
+        // Death flash overlay
+        if (state.deathFlash > 0) {
+          ctx.fillStyle = `rgba(244, 63, 94, ${state.deathFlash * 0.3})`;
+          ctx.fillRect(0, 0, W, viewH);
+        }
+
+        // Director Mode Broadcast Banner
+        if (director.active && director.showBanners && director.bannerText) {
+          drawBroadcastBanner(W, director.bannerText, director.bannerTone);
+        }
+
+        ctx.restore(); // End stage clip
+
+        // 3. Bottom Telemetry Strip (Sparkline + Live Numeric Readouts)
+        drawTelemetryStrip(W, H, TELEMETRY_HEIGHT);
+      }
+
+      function drawParallaxSkyline(W, viewH, scale) {
+        const parallaxX = cam.x * 0.25 * scale;
+        const parallaxY = (cam.y - 360) * 0.42 * scale;
+        const horizonY = viewH * 0.68 - parallaxY;
+
+        // Subtle atmospheric horizon glow
+        const grad = ctx.createLinearGradient(0, horizonY - 120, 0, viewH);
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.0)');
+        grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.035)');
+        grad.addColorStop(1, 'rgba(15, 23, 42, 0.45)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, Math.max(0, horizonY - 120), W, viewH);
+
+        // Distant architectural pillars
+        for (const pillar of SKYLINE) {
+          const sx = pillar.x * scale - parallaxX + W * 0.3;
+          const sw = pillar.w * scale;
+          const sh = pillar.h * scale;
+          if (sx + sw < -20 || sx > W + 20) continue;
+
+          ctx.fillStyle = `rgba(148, 163, 184, ${pillar.alpha})`;
+          ctx.fillRect(sx, horizonY - sh, sw, sh + viewH);
+
+          // Crisp architectural roof accent
+          ctx.fillStyle = `rgba(56, 189, 248, ${pillar.alpha * 1.4})`;
+          ctx.fillRect(sx, horizonY - sh, sw, 2);
+        }
+
+        // Crisp horizontal reference horizon line (makes vertical bobbing immediately obvious!)
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(W, horizonY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      function drawElevationTicks(viewH, scale) {
+        const stepWorld = 60;
+        const minY = Math.floor((cam.y - (viewH / 2) / scale) / stepWorld) * stepWorld;
+        const maxY = Math.ceil((cam.y + (viewH / 2) / scale) / stepWorld) * stepWorld;
+
+        ctx.save();
+        ctx.font = '500 9px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        for (let wy = minY; wy <= maxY; wy += stepWorld) {
+          const sy = viewH * 0.54 + (wy - cam.y) * scale;
+          if (sy < 38 || sy > viewH - 12) continue;
+          ctx.beginPath();
+          ctx.moveTo(0, sy);
+          ctx.lineTo(8, sy);
+          ctx.stroke();
+          const elev = Math.round(420 - wy);
+          ctx.fillText(`${elev >= 0 ? '+' : ''}${elev}`, 11, sy);
+        }
+        ctx.restore();
+      }
+
+      function drawWorldGrid(W, viewH, scale) {
+        const halfW = (W / 2) / scale + 80;
+        const halfH = (viewH / 2) / scale + 120;
+        const minX = Math.floor((cam.x - halfW) / 40) * 40;
+        const maxX = Math.ceil((cam.x + halfW) / 40) * 40;
+        const minY = Math.floor((cam.y - halfH) / 40) * 40;
+        const maxY = Math.ceil((cam.y + halfH) / 40) * 40;
+
+        ctx.lineWidth = 1;
+        for (let x = minX; x <= maxX; x += 40) {
+          ctx.strokeStyle = x % 200 === 0 ? 'rgba(148, 163, 184, 0.09)' : 'rgba(148, 163, 184, 0.04)';
+          ctx.beginPath();
+          ctx.moveTo(x, minY);
+          ctx.lineTo(x, maxY);
+          ctx.stroke();
+        }
+        for (let y = minY; y <= maxY; y += 40) {
+          ctx.strokeStyle = y % 200 === 0 ? 'rgba(148, 163, 184, 0.09)' : 'rgba(148, 163, 184, 0.04)';
+          ctx.beginPath();
+          ctx.moveTo(minX, y);
+          ctx.lineTo(maxX, y);
+          ctx.stroke();
+        }
+      }
+
+      function drawZoneHeader(zone) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.fillText(zone.code, 90, 120);
+        ctx.font = '500 12px "Inter", sans-serif';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+        ctx.fillText(zone.subtitle, 90, 146);
+        ctx.restore();
+      }
+
+      function drawPlatforms(zone) {
+        for (const p of zone.platforms) {
+          ctx.save();
+          roundRect(ctx, p.x, p.y, p.w, p.h, 6);
+          ctx.fillStyle = COLORS.platformFill;
+          ctx.fill();
+          ctx.strokeStyle = COLORS.platformBorder;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          let topCol = COLORS.platformTop;
+          if (p.stepAccent) topCol = 'rgba(168, 85, 247, 0.6)';
+          else if (p.cyanAccent) topCol = 'rgba(56, 189, 248, 0.55)';
+          else if (p.amberAccent) topCol = 'rgba(245, 158, 11, 0.65)';
+
+          ctx.fillStyle = topCol;
+          roundRect(ctx, p.x + 1, p.y + 1, p.w - 2, 4, 3);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawSpikes(zone) {
+        for (const s of zone.spikes) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y + s.h);
+          ctx.lineTo(s.x + s.w / 2, s.y);
+          ctx.lineTo(s.x + s.w, s.y + s.h);
+          ctx.closePath();
+
+          ctx.fillStyle = '#331524';
+          ctx.fill();
+          ctx.strokeStyle = COLORS.rose;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawPlayer() {
+        // Motion trail
+        for (const tr of player.trail) {
+          ctx.save();
+          roundRect(ctx, tr.x, tr.y, player.w, player.h, 6);
+          ctx.fillStyle = `rgba(56, 189, 248, ${tr.alpha * 0.45})`;
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const cx = player.x + player.w / 2;
+
+        ctx.save();
+        ctx.translate(cx, player.y + player.h);
+        ctx.scale(player.squashX, player.squashY);
+
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.65)';
+        ctx.shadowBlur = 14;
+
+        roundRect(ctx, -player.w / 2, -player.h, player.w, player.h, 6);
+        ctx.fillStyle = COLORS.playerCore;
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        roundRect(ctx, -player.w / 2, -player.h, player.w, player.h, 6);
+        ctx.strokeStyle = COLORS.playerGlow;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Directional glowing visor / eyes
+        const visorX = player.facing > 0 ? 1 : -11;
+        roundRect(ctx, visorX, -player.h + 8, 10, 7, 3);
+        ctx.fillStyle = '#0b0f19';
+        ctx.fill();
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fillRect(visorX + (player.facing > 0 ? 5 : 2), -player.h + 10, 3, 3);
+
+        ctx.restore();
+      }
+
+      function drawCameraDebugOverlay(W, scale) {
+        const pcx = player.x + player.w / 2;
+        const pcy = player.y + player.h / 2;
+
+        // 1. PURPLE DEADZONE BOX
+        if (state.deadzoneEnabled) {
+          const { hw, hh } = getDeadzoneHalfSize();
+          const bx = cam.dzX - hw;
+          const by = cam.dzY - hh;
+          const bw = hw * 2;
+          const bh = hh * 2;
+
+          ctx.save();
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.065)';
+          ctx.fillRect(bx, by, bw, bh);
+
+          ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.setLineDash([]);
+
+          // Light up whichever edge the player pushes against
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#c084fc';
+          if (cam.dzEdgeHit.left > 0) {
+            ctx.globalAlpha = cam.dzEdgeHit.left;
+            ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by + bh); ctx.stroke();
+          }
+          if (cam.dzEdgeHit.right > 0) {
+            ctx.globalAlpha = cam.dzEdgeHit.right;
+            ctx.beginPath(); ctx.moveTo(bx + bw, by); ctx.lineTo(bx + bw, by + bh); ctx.stroke();
+          }
+          if (cam.dzEdgeHit.top > 0) {
+            ctx.globalAlpha = cam.dzEdgeHit.top;
+            ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + bw, by); ctx.stroke();
+          }
+          if (cam.dzEdgeHit.bottom > 0) {
+            ctx.globalAlpha = cam.dzEdgeHit.bottom;
+            ctx.beginPath(); ctx.moveTo(bx, by + bh); ctx.lineTo(bx + bw, by + bh); ctx.stroke();
+          }
+
+          ctx.globalAlpha = 0.85;
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#c084fc';
+          ctx.textAlign = 'left';
+          ctx.fillText('DEADZONE', bx + 4, by - 5);
+          ctx.restore();
+        }
+
+        // 2. AMBER LOOK-AHEAD VECTOR & SIGHTLINE RULER
+        const halfViewW = (W / 2) / scale;
+        const sightEdgeX = player.facing >= 0 ? cam.x + halfViewW - 14 : cam.x - halfViewW + 14;
+
+        if (!player.deadHidden) {
+          ctx.save();
+          // Subtle sightline cone / beam forward from player
+          const sightColor = state.lookAheadEnabled ? 'rgba(245, 158, 11, 0.08)' : 'rgba(244, 63, 94, 0.07)';
+          ctx.fillStyle = sightColor;
+          ctx.beginPath();
+          ctx.moveTo(pcx, pcy);
+          ctx.lineTo(sightEdgeX, pcy - 52);
+          ctx.lineTo(sightEdgeX, pcy + 52);
+          ctx.closePath();
+          ctx.fill();
+
+          // Sightline ruler along player height
+          const rulerY = pcy + 58;
+          ctx.strokeStyle = state.lookAheadEnabled ? 'rgba(245, 158, 11, 0.65)' : 'rgba(244, 63, 94, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(pcx, rulerY);
+          ctx.lineTo(sightEdgeX, rulerY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.fillStyle = state.lookAheadEnabled ? COLORS.amber : COLORS.rose;
+          ctx.textAlign = 'center';
+          ctx.fillText(
+            `SIGHTLINE ${Math.round(cam.sightlinePx)}px`,
+            (pcx + sightEdgeX) / 2,
+            rulerY + 12
+          );
+          ctx.restore();
+        }
+
+        if (state.lookAheadEnabled && Math.abs(cam.lookAheadCurrent) > 6) {
+          ctx.save();
+          const startX = cam.dzX;
+          const startY = cam.dzY;
+          const endX = cam.targetX;
+          const endY = cam.targetY;
+
+          ctx.strokeStyle = COLORS.amber;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.lineTo(endX, endY);
+          ctx.stroke();
+
+          // Arrowhead
+          const dir = Math.sign(endX - startX) || 1;
+          ctx.fillStyle = COLORS.amber;
+          ctx.beginPath();
+          ctx.moveTo(endX, endY);
+          ctx.lineTo(endX - dir * 9, endY - 5);
+          ctx.lineTo(endX - dir * 9, endY + 5);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.font = '700 9px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`LOOK-AHEAD ${cam.lookAheadCurrent >= 0 ? '+' : ''}${Math.round(cam.lookAheadCurrent)}px`, (startX + endX) / 2, startY - 9);
+          ctx.restore();
+        }
+
+        // 3. ELECTRIC CYAN LERP TETHER & TARGET CROSSHAIR
+        ctx.save();
+        // Tether line between actual Camera Center and Target Crosshair
+        if (cam.lerpLagPx > 3) {
+          ctx.strokeStyle = COLORS.cyan;
+          ctx.lineWidth = 2;
+          ctx.shadowColor = 'rgba(56, 189, 248, 0.7)';
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.moveTo(cam.x, cam.y);
+          ctx.lineTo(cam.targetX, cam.targetY);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          // Target crosshair
+          drawCrosshair(cam.targetX, cam.targetY, 7, COLORS.amber);
+        }
+
+        // Actual Camera Center Reticle
+        drawCrosshair(cam.x, cam.y, 9, COLORS.cyan);
+        ctx.restore();
+      }
+
+      function drawCrosshair(x, y, r, color) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.65, 0, Math.PI * 2);
+        ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
+        ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawParticles() {
+        for (const pt of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+          ctx.restore();
+        }
+      }
+
+      function drawCallouts() {
+        for (const c of callouts) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, c.life / 0.35);
+          ctx.font = '700 11px "JetBrains Mono", monospace';
+          const tw = ctx.measureText(c.text).width;
+          const bw = tw + 16;
+          const bh = 22;
+
+          roundRect(ctx, c.x - bw / 2, c.y - bh / 2, bw, bh, 6);
+          ctx.fillStyle = 'rgba(6, 9, 17, 0.92)';
+          ctx.fill();
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.fillStyle = c.color;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(c.text, c.x, c.y + 0.5);
+          ctx.restore();
+        }
+      }
+
+      function drawBroadcastBanner(W, text, tone) {
+        const pal = tone === 'rose'
+          ? { bg: 'rgba(244, 63, 94, 0.17)', border: 'rgba(244, 63, 94, 0.75)', fg: '#fda4af' }
+          : { bg: 'rgba(16, 185, 129, 0.17)', border: 'rgba(16, 185, 129, 0.75)', fg: '#6ee7b7' };
+
+        ctx.save();
+        const fontSize = W < 420 ? 10 : 12;
+        ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+        const tw = ctx.measureText(text).width;
+        const boxW = Math.min(W - 24, tw + 28);
+        const boxH = 26;
+        const bx = W / 2 - boxW / 2;
+        const by = 40;
+
+        roundRect(ctx, bx, by, boxW, boxH, 999);
+        ctx.fillStyle = 'rgba(6, 9, 17, 0.88)';
+        ctx.fill();
+        ctx.fillStyle = pal.bg;
+        ctx.fill();
+        ctx.strokeStyle = pal.border;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        ctx.fillStyle = pal.fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, W / 2, by + boxH / 2 + 0.5, boxW - 16);
+        ctx.restore();
+      }
+
+      function drawTelemetryStrip(W, H, stripH) {
+        const y0 = H - stripH;
+
+        // Translucent bar background
+        ctx.fillStyle = 'rgba(6, 9, 17, 0.93)';
+        ctx.fillRect(0, y0, W, stripH);
+
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, y0 + 0.5);
+        ctx.lineTo(W, y0 + 0.5);
+        ctx.stroke();
+
+        // Top row: Live numeric readouts
+        const compact = W < 470;
+        const readoutY = y0 + 14;
+        ctx.font = `600 ${compact ? 9 : 10}px "JetBrains Mono", monospace`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        const dzCol = cam.dzState === 'OFF' ? COLORS.rose : (cam.dzState === 'EDGE' ? COLORS.purple : COLORS.emerald);
+        const items = [
+          { label: compact ? 'DZ:' : 'DEADZONE:', val: cam.dzState, col: dzCol },
+          { label: compact ? 'LAG:' : 'LERP LAG:', val: `${Math.round(cam.lerpLagPx)}px`, col: COLORS.cyan },
+          { label: compact ? 'LOOK:' : 'LOOK-AHEAD:', val: `${cam.lookAheadCurrent >= 0 ? '+' : ''}${Math.round(cam.lookAheadCurrent)}px`, col: COLORS.amber },
+          { label: compact ? 'SIGHT:' : 'SIGHTLINE:', val: `${Math.round(cam.sightlinePx)}px`, col: state.lookAheadEnabled ? COLORS.emerald : COLORS.rose },
+        ];
+
+        const colW = (W - 20) / items.length;
+        items.forEach((item, idx) => {
+          const ix = 10 + idx * colW;
+          ctx.fillStyle = '#64748b';
+          ctx.fillText(item.label, ix, readoutY);
+          const lw = ctx.measureText(item.label).width;
+          ctx.fillStyle = item.col;
+          ctx.fillText(item.val, ix + lw + 4, readoutY);
+        });
+
+        // Bottom row: Scrolling Camera Jitter / Velocity Sparkline
+        const graphX = compact ? 58 : 112;
+        const graphY = y0 + 27;
+        const graphW = Math.max(60, W - graphX - 12);
+        const graphH = stripH - 35;
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(compact ? 'JITTER' : 'CAM JITTER / VEL', graphX - 8, graphY + graphH / 2);
+
+        // Graph background track
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.5)';
+        roundRect(ctx, graphX, graphY, graphW, graphH, 4);
+        ctx.fill();
+
+        // Threshold guide line
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(graphX, graphY + graphH * 0.5);
+        ctx.lineTo(graphX + graphW, graphY + graphH * 0.5);
+        ctx.stroke();
+
+        // Sparkline bars/segments
+        const stepX = graphW / SPARKLINE_MAX;
+        const startIdx = Math.max(0, sparkline.length - SPARKLINE_MAX);
+
+        for (let i = startIdx; i < sparkline.length; i++) {
+          const pt = sparkline[i];
+          const x = graphX + (i - startIdx + (SPARKLINE_MAX - sparkline.length)) * stepX;
+          const h = Math.max(2, pt.val * (graphH - 4));
+          const y = graphY + graphH - h - 2;
+
+          ctx.fillStyle = pt.isBad ? COLORS.rose : COLORS.emerald;
+          ctx.fillRect(x, y, Math.max(1.6, stepX + 0.4), h);
+        }
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // --------------------------------------------------------------------------
+      // 11. EVENT BINDINGS & KEYBOARD SHORTCUTS
+      // --------------------------------------------------------------------------
+      function bindClick(id, fn) {
+        const el = $(id);
+        if (el) {
+          el.addEventListener('click', () => {
+            fn();
+            el.blur();
+          });
+        }
+      }
+
+      function toggleDeadzone() { state.deadzoneEnabled = !state.deadzoneEnabled; sfx.toggle(state.deadzoneEnabled); syncUI(); }
+      function toggleDamping() { state.dampingEnabled = !state.dampingEnabled; sfx.toggle(state.dampingEnabled); syncUI(); }
+      function toggleLookAhead() { state.lookAheadEnabled = !state.lookAheadEnabled; sfx.toggle(state.lookAheadEnabled); syncUI(); }
+      function toggleDebug() { state.debugOverlay = !state.debugOverlay; sfx.toggle(state.debugOverlay); syncUI(); }
+      function toggleSlowMo() { state.manualSlowMo = !state.manualSlowMo; sfx.toggle(state.manualSlowMo); syncUI(); }
+      function toggleViewport() { state.viewportMode = state.viewportMode === '16:9' ? '9:16' : '16:9'; sfx.toggle(true); syncUI(); }
+      function toggleCleanMode() { state.cleanMode = !state.cleanMode; syncUI(); }
+
+      bindClick('toggle-deadzone', toggleDeadzone);
+      bindClick('toggle-damping', toggleDamping);
+      bindClick('toggle-lookahead', toggleLookAhead);
+      bindClick('toggle-debug', toggleDebug);
+      bindClick('btn-slowmo', toggleSlowMo);
+      bindClick('btn-viewport', toggleViewport);
+      bindClick('btn-hide-ui', toggleCleanMode);
+      bindClick('restore-ui-btn', toggleCleanMode);
+      bindClick('btn-director-toggle', toggleDirector);
+      bindClick('btn-reset', () => {
+        if (director.active) loadDirectorTake();
+        else loadZone(state.currentZoneIndex, true);
+      });
+      bindClick('btn-sound', () => {
+        state.soundEnabled = !state.soundEnabled;
+        syncUI();
+      });
+
+      const chkAutoSlow = $('chk-auto-slowmo');
+      if (chkAutoSlow) {
+        chkAutoSlow.addEventListener('change', (e) => {
+          director.autoSlowMo = e.target.checked;
+          if (!director.autoSlowMo) state.directorSlowMo = false;
+          syncUI();
+        });
+      }
+
+      const chkBanners = $('chk-stage-banners');
+      if (chkBanners) {
+        chkBanners.addEventListener('change', (e) => {
+          director.showBanners = e.target.checked;
+        });
+      }
+
+      document.querySelectorAll('.dir-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          startDirector(btn.getAttribute('data-dir'));
+          sfx.toggle(true);
+          btn.blur();
+        });
+      });
+
+      document.querySelectorAll('.zone-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (director.active) stopDirector();
+          const idx = parseInt(btn.getAttribute('data-zone'), 10);
+          loadZone(idx, true);
+          btn.blur();
+        });
+      });
+
+      // Keyboard Shortcuts (A/D & Arrows stay 100% free; P toggles Director Mode)
+      window.addEventListener('keydown', (e) => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.repeat) return;
+
+        switch (e.code) {
+          case 'KeyA':
+          case 'ArrowLeft':
+            if (!director.active) manualInput.left = true;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            if (!director.active) manualInput.right = true;
+            break;
+          case 'Space':
+          case 'KeyW':
+          case 'ArrowUp':
+            if (!director.active) {
+              manualInput.jumpHeld = true;
+              manualInput.jumpPressed = true;
+            }
+            break;
+          case 'Digit1': toggleDeadzone(); break;
+          case 'Digit2': toggleDamping(); break;
+          case 'Digit3': toggleLookAhead(); break;
+          case 'Digit4': toggleDebug(); break;
+          case 'Digit7': startDirector('zone1'); sfx.toggle(true); break;
+          case 'Digit8': startDirector('zone2'); sfx.toggle(true); break;
+          case 'Digit9': startDirector('zone3'); sfx.toggle(true); break;
+          case 'Digit0': startDirector('reel'); sfx.toggle(true); break;
+          case 'KeyP': toggleDirector(); break;
+          case 'KeyS': toggleSlowMo(); break;
+          case 'ShiftLeft':
+          case 'ShiftRight':
+            state.shiftHeld = true;
+            syncUI();
+            break;
+          case 'KeyV': toggleViewport(); break;
+          case 'KeyH': toggleCleanMode(); break;
+          case 'KeyR':
+            if (director.active) loadDirectorTake();
+            else loadZone(state.currentZoneIndex, true);
+            break;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        switch (e.code) {
+          case 'KeyA':
+          case 'ArrowLeft':
+            manualInput.left = false;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            manualInput.right = false;
+            break;
+          case 'Space':
+          case 'KeyW':
+          case 'ArrowUp':
+            manualInput.jumpHeld = false;
+            break;
+          case 'ShiftLeft':
+          case 'ShiftRight':
+            state.shiftHeld = false;
+            syncUI();
+            break;
+        }
+      });
+
+      // Touch controls
+      function bindTouch(id, downFn, upFn) {
+        const el = $(id);
+        if (!el) return;
+        const down = (e) => { e.preventDefault(); if (!director.active) downFn(); };
+        const up = (e) => { e.preventDefault(); upFn(); };
+        el.addEventListener('touchstart', down, { passive: false });
+        el.addEventListener('touchend', up, { passive: false });
+        el.addEventListener('touchcancel', up, { passive: false });
+        el.addEventListener('mousedown', down);
+        el.addEventListener('mouseup', up);
+        el.addEventListener('mouseleave', up);
+      }
+
+      bindTouch('btn-touch-left', () => (manualInput.left = true), () => (manualInput.left = false));
+      bindTouch('btn-touch-right', () => (manualInput.right = true), () => (manualInput.right = false));
+      bindTouch(
+        'btn-touch-jump',
+        () => { manualInput.jumpHeld = true; manualInput.jumpPressed = true; },
+        () => (manualInput.jumpHeld = false)
+      );
+
+      // --------------------------------------------------------------------------
+      // 12. MAIN ANIMATION LOOP (Fixed-Timestep 120Hz Accumulator)
+      // --------------------------------------------------------------------------
+      let lastTime = 0;
+      let accumulator = 0;
+
+      function gameLoop(timestamp) {
+        try {
+          if (!lastTime) lastTime = timestamp;
+          const rawDt = Math.min((timestamp - lastTime) / 1000, 0.05);
+          lastTime = timestamp;
+
+          updateDirectorRealTime(rawDt);
+
+          const timeScale = isSlowMoActive() ? 0.25 : 1.0;
+          accumulator += rawDt * timeScale;
+
+          let steps = 0;
+          while (accumulator >= FIXED_DT && steps < 8) {
+            physicsStep();
+            accumulator -= FIXED_DT;
+            steps++;
+          }
+
+          updateVisualFX(rawDt);
+          render();
+        } catch (err) {
+          console.error('Camera Studio loop error:', err);
+        }
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      function init() {
+        syncUI();
+        resizeStage();
+        loadZone(0, true);
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = init;
+    })();
+  </script>
+</body>
+</html>
