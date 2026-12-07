@@ -1,7 +1,7 @@
 // Renders the landing page from window.SITE and window.DEMOS (see /demos.js).
 (function () {
   var site = window.SITE || {};
-  var demos = (window.DEMOS || []).slice();
+  var demos = (window.DEMOS || []).filter(function (d) { return d.enabled !== false; });
 
   document.title = (site.title || "Interactive Demos") + ": Interactive Demos";
   setText("site-title", site.title);

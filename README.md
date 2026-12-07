@@ -12,7 +12,7 @@ Once deployed, replace `<your-site>` with your Vercel domain (for example `hidde
 | Episode 2: Camera tricks | `https://<your-site>/camera-tricks` | `/ep2` |
 | Episode 3: Fake randomness | `https://<your-site>/fake-randomness` | `/ep3` |
 | Episode 4: Combat juice | `https://<your-site>/combat-juice` | `/ep4` |
-| Bonus: Ranking Lab | `https://<your-site>/ranking-lab` | none |
+| Bonus: Ranking Lab (disabled for now) | `https://<your-site>/ranking-lab` once enabled | none |
 
 The home page (`https://<your-site>/`) lists every demo, and each card has a **Copy link** button.
 
@@ -51,7 +51,9 @@ Other commands:
 | `node scripts/demos.mjs list` | Show every demo, its route and its source file |
 | `node scripts/demos.mjs sync` | Re-copy every demo from its source HTML (run after you fix a studio page) |
 | `node scripts/demos.mjs add …` with an existing slug | Update that demo's details and re-copy it |
-| `node scripts/demos.mjs remove <slug>` | Take a demo off the site |
+| `node scripts/demos.mjs disable <slug>` | Hide a demo for now: off the home page and the live site. Its copy waits in `_disabled/`, which is never uploaded |
+| `node scripts/demos.mjs enable <slug>` | Bring a disabled demo back |
+| `node scripts/demos.mjs remove <slug>` | Take a demo off the site for good |
 
 Needs Node 18 or newer and nothing else. You can also edit `demos.js` by hand: it's plain JSON between the `DEMOS:START` and `DEMOS:END` markers. Add a YouTube URL to a demo's `"video"` field to show a **Watch video** button, and set `SITE.youtube` to show a channel link at the top.
 
@@ -71,6 +73,7 @@ Then open the address it prints. `serve` handles clean URLs like `/combat-juice`
 | `<slug>/index.html` | Each demo: an unmodified copy of its studio HTML |
 | `404.html` | Shown for any wrong link, with a way back to the home page |
 | `vercel.json` | Clean URLs, the `/epN` short links, and basic headers |
-| `scripts/demos.mjs` | Add, update, sync and remove demos |
+| `scripts/demos.mjs` | Add, update, sync, disable and remove demos |
+| `.vercelignore` | Keeps `_disabled/`, `scripts/` and this README off the live site |
 
 The demo copies are never edited. They load their styles and fonts from public CDNs, exactly as they do on your computer.
